@@ -1,0 +1,344 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using Core.Config;
+using Core.Controls;
+using Core.Display;
+using Core.Services;
+using Core.Theme;
+using Core.WindowProfiles;
+
+namespace Core.Views.Pages;
+
+internal sealed class WindowProfileEditor
+{
+    private const double LeftLabel = 100, RightLabel = 118;
+    private readonly AppServices _app;
+    private readonly WindowProfile _profile;
+    private readonly TextBox _name = new() { MaxLength = Ui.NameLength, Tag = "e.g. RaceRoom on triples" };
+    private readonly TextBox _process = new() { Tag = "e.g. RRRE64.exe" };
+    private readonly TextBlock _offScreen = Ui.FieldHint("", RightLabel);
+    private readonly NumberBox _width, _height, _x, _y, _delay;
+    private readonly CheckBox _keepSize = new() { Content = "Keep the size the program sets" };
+    private readonly CheckBox _borders, _titleBar, _auto;
+    private readonly List<MonitorInfo> _monitors;
+    private string? _groupId;
+    private readonly HotkeyBox _hotkey = new() { Width = 211, HorizontalAlignment = HorizontalAlignment.Left };
+    private bool _nameTouched;
+
+    public Grid Columns { get; }
+
+    public MonitorLayoutView Preview { get; } = new();
+
+    public event Action? Edited;
+
+    public WindowProfileEditor(AppServices app, WindowProfile profile, bool isNew)
+    {
+        _app = app;
+        _profile = profile;
+        _monitors = Monitors(app);
+        _groupId = profile.GroupId;
+        var settings = app.Config.WindowProfiles;
+
+        _name.Text = profile.Name;
+        _nameTouched = !isNew;
+        _name.TextChanged += (_, _) => { if (_name.IsKeyboardFocusWithin) _nameTouched = true; };
+        _process.Text = profile.ProcessName;
+        _process.TextChanged += (_, _) =>
+        {
+            if (!_nameTouched) _name.Text = WindowPresets.FriendlyName(_process.Text);
+        };
+        TextCase.Verbatim(_process);
+
+        var program = new DockPanel();
+        var browse = Ui.IconButton("I.Folder", "Choose the program's .exe", () =>
+        {
+            if (ProgramPicker.BrowseExe("Programs (*.exe)|*.exe") is { } path) _process.Text = Path.GetFileName(path);
+        });
+        var pick = Ui.IconButton("I.AppWindow", "Pick from the programs running now", () => { });
+        pick.Click += (_, _) => ShowPrograms(pick, all: false);
+        foreach (var b in new[] { browse, pick })
+        {
+            b.Margin = new Thickness(Ui.ButtonGap, 0, 0, 0);
+            DockPanel.SetDock(b, Dock.Right);
+            program.Children.Add(b);
+        }
+        program.Children.Add(_process);
+
+        var stack = new StackPanel();
+        stack.Children.Add(ListDetail.Section("Program", first: true));
+        stack.Children.Add(Ui.FieldRow("Program", program, LeftLabel));
+        program.HorizontalAlignment = HorizontalAlignment.Stretch;
+        if (isNew) stack.Children.Add(Ui.FieldRow("Name", _name, LeftLabel));
+        if (settings.Groups.Count > 0)
+        {
+            var groups = new[] { new Choice(null, "No group") }.Concat(settings.Groups.Select(g => new Choice(g.Id, g.Name))).ToList();
+            stack.Children.Add(Ui.FieldRow("Group", Ui.Combo(groups, _groupId, c => _groupId = c.Id, 211), LeftLabel));
+        }
+
+        var right = new StackPanel();
+        right.Children.Add(ListDetail.Section("Size and position", first: true));
+        var presets = PresetBox();
+        var current = Ui.LabeledButton("I.Target", "Where it is now", ReadCurrent, "GhostButton");
+        current.ToolTip = "Copy the size and spot of the program's window as it is right now";
+        current.Margin = new Thickness(6, 0, 0, 0);
+        var presetRow = new DockPanel();
+        DockPanel.SetDock(current, Dock.Right);
+        presetRow.Children.Add(current);
+        presets.MinWidth = 0;
+        presetRow.Children.Add(presets);
+        right.Children.Add(Ui.FieldRow("Copy from", presetRow, RightLabel));
+
+        var screen = Span();
+        _width = new NumberBox(profile.Width ?? screen.Width, "px", 68) { Minimum = 100, Maximum = 32000 };
+        _height = new NumberBox(profile.Height ?? screen.Height, "px", 68) { Minimum = 100, Maximum = 32000 };
+        _x = new NumberBox(profile.X, "px", 68) { Minimum = -32000, Maximum = 32000 };
+        _y = new NumberBox(profile.Y, "px", 68) { Minimum = -32000, Maximum = 32000 };
+        ToggleCards.FromBox(_keepSize);
+        _keepSize.IsChecked = profile.Width is null;
+        _keepSize.ToolTip = "Only move the window; leave its size as the program sets it";
+        _keepSize.Click += (_, _) => SizeChanged();
+        foreach (var box in new[] { _width, _height, _x, _y }) box.ValueChanged += _ => { SizeChanged(); Edited?.Invoke(); };
+        right.Children.Add(Ui.FieldRow("Size", Pair("W", _width, "H", _height), RightLabel));
+        right.Children.Add(Ui.FieldRow("", _keepSize, RightLabel));
+        var position = Ui.FieldRow("Position", Pair("X", _x, "Y", _y), RightLabel);
+        position.ToolTip = "Desktop pixels: 0, 0 is the main display's top left, so screens to its left are negative";
+        right.Children.Add(position);
+        _offScreen.Foreground = Ui.Res<System.Windows.Media.Brush>("WarnDeep");
+        _offScreen.Margin = new Thickness(RightLabel, 4, 0, 6);
+        right.Children.Add(_offScreen);
+
+        stack.Children.Add(ListDetail.Section("Window"));
+        _borders = new CheckBox { Content = "Remove borders", IsChecked = profile.RemoveBorders, ToolTip = "Strips the frame and title bar. Only for games without a borderless option of their own." };
+        _titleBar = new CheckBox { Content = "Hide the title bar of Store / Xbox games", IsChecked = profile.HideTitleBar, Margin = new Thickness(0, 6, 0, 0),
+            ToolTip = "Needs Remove borders. For Store / Xbox app games (e.g. Forza Horizon 4) that keep a title bar after removing borders: pushes it above the screen. Does nothing for other programs." };
+        ToggleCards.FromBox(_borders);
+        ToggleCards.FromBox(_titleBar);
+        ToolTipService.SetShowOnDisabled(_titleBar, true);
+        _borders.Click += (_, _) => _titleBar.IsEnabled = _borders.IsChecked == true;
+        _titleBar.IsEnabled = profile.RemoveBorders;
+        var look = new StackPanel();
+        look.Children.Add(_borders);
+        look.Children.Add(_titleBar);
+        stack.Children.Add(Ui.FieldRow("Style", look, LeftLabel));
+
+        stack.Children.Add(ListDetail.Section("Applying"));
+        _auto = ToggleCards.FromBox(new CheckBox { Content = "When it starts, after", IsChecked = profile.Auto });
+        _delay = new NumberBox(profile.DelayMs / 1000.0, Units.S, 60) { Minimum = 0, Maximum = WindowProfileSettings.MaxDelayMs / 1000.0, Step = 0.5, Decimals = 1 };
+        _delay.ToolTip = "Waits this long after the program starts. For about 35 s after that, Tecnica moves the window back if the game resizes it.";
+        _delay.Margin = new Thickness(10, 0, 0, 0);
+        _delay.ValueChanged += _ => Edited?.Invoke();
+        _auto.Click += (_, _) => _delay.IsEnabled = _auto.IsChecked == true;
+        _delay.IsEnabled = profile.Auto;
+        var auto = new StackPanel { Orientation = Orientation.Horizontal };
+        _auto.VerticalAlignment = VerticalAlignment.Center;
+        _delay.VerticalAlignment = VerticalAlignment.Center;
+        auto.Children.Add(_auto);
+        auto.Children.Add(_delay);
+        stack.Children.Add(Ui.FieldRow("Automatically", auto, LeftLabel));
+        _hotkey.SetHotkey(profile.Hotkey);
+        _hotkey.HotkeyChanged += _ => Edited?.Invoke();
+        stack.Children.Add(Ui.FieldRow("By keybind", _hotkey, LeftLabel));
+        if (!settings.AutoApply)
+        {
+            var off = Ui.FieldHint("Applying automatically is off for every placement (tick box at the top of the page).", LeftLabel);
+            off.Foreground = Ui.Res<System.Windows.Media.Brush>("WarnDeep");
+            stack.Children.Add(off);
+        }
+        SizeChanged();
+        Columns = ListDetail.Columns(stack, right, 0.85);
+    }
+
+    private static List<MonitorInfo> Monitors(AppServices app)
+    {
+        try { return app.Displays.GetMonitors().Where(m => m.Active).ToList(); }
+        catch { return new List<MonitorInfo>(); }
+    }
+
+    private List<ScreenArea> Screens() => _monitors.Select(m => new ScreenArea(m.Name, m.X, m.Y, m.Width, m.Height, m.Primary)).ToList();
+
+    private ScreenArea Span() => _monitors.Count == 0 ? new ScreenArea("", 0, 0, 1920, 1080, true) : WindowPresets.Span(Screens());
+
+    private ComboBox PresetBox()
+    {
+        var box = new ComboBox { MinWidth = 243 };
+        box.Items.Add(new ComboBoxItem { Content = "Pick a preset", Tag = null });
+        var presets = WindowPresets.For(Screens());
+        string? group = null;
+        foreach (var preset in presets)
+        {
+            if (preset.Group != group)
+            {
+                group = preset.Group;
+                box.Items.Add(new ComboBoxItem { Content = group, IsEnabled = false, FontWeight = FontWeights.SemiBold });
+            }
+            box.Items.Add(new ComboBoxItem { Content = preset.Text, Tag = preset, Padding = new Thickness(15, 5, 6, 5) });
+        }
+        box.SelectedIndex = 0;
+        box.SelectionChanged += (_, _) =>
+        {
+            if (box.SelectedItem is not ComboBoxItem { Tag: WindowPreset p }) return;
+            Fill(p.X, p.Y, p.Width, p.Height);
+            box.SelectedIndex = 0;
+        };
+        return box;
+    }
+
+    private void Fill(int x, int y, int w, int h)
+    {
+        (_x.Value, _y.Value, _width.Value, _height.Value) = (x, y, w, h);
+        _keepSize.IsChecked = false;
+        SizeChanged();
+    }
+
+    private void ReadCurrent()
+    {
+        string process = _process.Text.Trim();
+        if (_app.Demo)
+        {
+            _app.Notify("Demo mode", "This reads the program's window as it is now (not available with demo data).", NoticeKind.Info);
+            return;
+        }
+        if (process.Length > 0 && WindowProfileService.CurrentRect(process) is { } r) Fill(r.X, r.Y, r.W, r.H);
+        else _app.Notify("No window to read", $"Start {(process.Length > 0 ? process : "the program")} first, then try again.", NoticeKind.Info);
+    }
+
+    private void SizeChanged()
+    {
+        bool keep = _keepSize.IsChecked == true;
+        _width.IsEnabled = _height.IsEnabled = !keep;
+        int x = (int)_x.Value, y = (int)_y.Value, w = (int)_width.Value, h = (int)_height.Value;
+        bool fitsNow = keep || _monitors.Count == 0 || WindowPresets.Covers(Screens(), x, y, w, h);
+        var fits = fitsNow ? null : FitsSetup(x, y, w, h);
+        Preview.SetTiles(fits?.Tiles ?? _monitors.OrderBy(m => m.X).Select(m => new LayoutTile(m.X, m.Y, m.Width, m.Height, m.Number > 0 ? m.Number.ToString() : m.Name, $"{m.Width}×{m.Height}", m.Primary)).ToList());
+        Preview.SetTarget(keep ? null : new Rect(x, y, w, h));
+        string? off = fitsNow ? null
+            : fits is { } setup
+                ? $"Part of the window is off the displays that are on now. It fits your “{setup.Name}” display setup."
+                : "Part of the window is off every display.";
+        _offScreen.Text = off ?? "";
+        _offScreen.Visibility = off is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    public IReadOnlyList<LayoutTile> ScreensFor(WindowProfile p)
+    {
+        var current = _monitors.OrderBy(m => m.X).Select(m => new LayoutTile(m.X, m.Y, m.Width, m.Height, m.Number > 0 ? m.Number.ToString() : "", "", m.Primary)).ToList();
+        if (p.Width is not { } w || p.Height is not { } h || _monitors.Count == 0 || WindowPresets.Covers(Screens(), p.X, p.Y, w, h)) return current;
+        return FitsSetup(p.X, p.Y, w, h)?.Tiles ?? current;
+    }
+
+    private (string Name, List<LayoutTile> Tiles)? FitsSetup(int x, int y, int width, int height)
+    {
+        foreach (var setup in _app.Config.Displays.Profiles)
+        {
+            if (setup.Layout is null || setup.Name.Length == 0) continue;
+            List<SnapshotMonitor> monitors;
+            try { monitors = _app.Displays.Describe(setup.Layout).Where(m => m.Width > 0 && m.Height > 0).ToList(); }
+            catch { continue; }
+            var screens = monitors.Select(m => new ScreenArea(m.Name, m.X, m.Y, m.Width, m.Height, m.Primary)).ToList();
+            if (screens.Count == 0 || !WindowPresets.Covers(screens, x, y, width, height)) continue;
+            var tiles = monitors.DistinctBy(m => (m.X, m.Y, m.Width, m.Height)).OrderBy(m => m.X).ThenBy(m => m.Y)
+                .Select((m, i) => new LayoutTile(m.X, m.Y, m.Width, m.Height, _monitors.FirstOrDefault(c => c.Key == m.Key) is { Number: > 0 } on ? on.Number.ToString() : (i + 1).ToString(), "", m.Primary)).ToList();
+            return (setup.Name, tiles);
+        }
+        return null;
+    }
+
+    private static StackPanel Pair(string first, FrameworkElement a, string second, FrameworkElement b)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        TextBlock Tag(string text, double left) => new() { Text = text, Width = 13, Style = Ui.Res<Style>("Muted"), Margin = new Thickness(left, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        panel.Children.Add(Tag(first, 0));
+        panel.Children.Add(a);
+        panel.Children.Add(Tag(second, 22));
+        panel.Children.Add(b);
+        return panel;
+    }
+
+    private void ShowPrograms(FrameworkElement anchor, bool all)
+    {
+        var menu = new ContextMenu { PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, MaxHeight = 340 };
+        Ui.DropBelow(menu);
+        IEnumerable<(string Process, string? Title)> items;
+        if (_app.Demo)
+            items = new (string, string?)[] { ("RRRE64.exe", "RaceRoom Racing Experience"), ("acs.exe", "Assetto Corsa"), ("SimHubWPF.exe", "SimHub") };
+        else if (all)
+            items = System.Diagnostics.Process.GetProcesses().Select(p => { try { return p.ProcessName + ".exe"; } catch { return ""; } finally { p.Dispose(); } })
+                .Where(n => n.Length > 4).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).Select(n => (n, (string?)null));
+        else
+            items = WindowProfileService.ProgramsWithWindows().Select(w => (w.Process, (string?)w.Title));
+        foreach (var (process, title) in items)
+        {
+            var item = new MenuItem { Header = title is null ? process : $"{process}  ·  {title}" };
+            TextCase.Verbatim(item);
+            item.Click += (_, _) => _process.Text = process;
+            menu.Items.Add(item);
+        }
+        if (menu.Items.Count == 0) menu.Items.Add(new MenuItem { Header = "Nothing running with a window", IsEnabled = false });
+        if (!all)
+        {
+            menu.Items.Add(new Separator());
+            var more = new MenuItem { Header = "Include background processes" };
+            more.Click += (_, _) => anchor.Dispatcher.BeginInvoke(() => ShowPrograms(anchor, all: true));
+            menu.Items.Add(more);
+        }
+        menu.IsOpen = true;
+    }
+
+    private WindowProfile Values()
+    {
+        var p = _profile.Copy();
+        p.Name = _name.Text.Trim();
+        p.ProcessName = NormalizeProcess(_process.Text);
+        bool keep = _keepSize.IsChecked == true;
+        p.Width = keep ? null : (int)_width.Value;
+        p.Height = keep ? null : (int)_height.Value;
+        p.X = (int)_x.Value;
+        p.Y = (int)_y.Value;
+        p.RemoveBorders = _borders.IsChecked == true;
+        p.HideTitleBar = p.RemoveBorders && _titleBar.IsChecked == true;
+        p.Auto = _auto.IsChecked == true;
+        p.DelayMs = (int)Math.Round(_delay.Value * 1000);
+        p.GroupId = _groupId;
+        if (p.Name.Length == 0) p.Name = WindowPresets.FriendlyName(p.ProcessName);
+        if (p.Name.Length > Ui.NameLength) p.Name = p.Name[..Ui.NameLength].TrimEnd();
+        return p;
+    }
+
+    internal static string NormalizeProcess(string text)
+    {
+        string name = Path.GetFileName(text.Trim().Trim('"'));
+        if (name.Length == 0) return "";
+        return name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name : name + ".exe";
+    }
+
+    public string? TryNow()
+    {
+        var p = Values();
+        if (p.ProcessName.Length == 0) return "Choose the program first.";
+        _ = _app.WindowProfiles.ApplyAsync(p, retry: false, watch: false);
+        return null;
+    }
+
+    public string? Save()
+    {
+        var p = Values();
+        string? problem = p.ProcessName.Length == 0 ? "Choose the program whose window this placement moves."
+            : _app.Config.WindowProfiles.NameProblem(p.Name, _profile)
+            ?? _app.Hotkeys.Clash(_hotkey.Hotkey, _profile);
+        if (problem is not null) return problem;
+        _profile.Hotkey = _hotkey.Hotkey;
+        _profile.Name = p.Name;
+        _profile.ProcessName = p.ProcessName;
+        _profile.Width = p.Width;
+        _profile.Height = p.Height;
+        _profile.X = p.X;
+        _profile.Y = p.Y;
+        _profile.RemoveBorders = p.RemoveBorders;
+        _profile.HideTitleBar = p.HideTitleBar;
+        _profile.Auto = p.Auto;
+        _profile.DelayMs = p.DelayMs;
+        _profile.GroupId = p.GroupId;
+        return null;
+    }
+}

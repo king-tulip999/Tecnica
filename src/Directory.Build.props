@@ -1,0 +1,17 @@
+<Project>
+
+  <!-- Each app has its own version; it changes only when that app is released and equals the tag on its repository (v1.4 = 1.4.0).
+       Velocita for SimHub uses Velocita's. The running app reads the version of its own exe. -->
+  <PropertyGroup>
+    <TecnicaVersion>4.4.10</TecnicaVersion>
+    <VelocitaVersion>4.4.10</VelocitaVersion>
+    <LivreaVersion>4.4.10</LivreaVersion>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Version>$(VelocitaVersion)</Version>
+    <Version Condition="'$(MSBuildProjectName)' == 'Tecnica'">$(TecnicaVersion)</Version>
+    <Version Condition="'$(MSBuildProjectName)' == 'Livrea'">$(LivreaVersion)</Version>
+  </PropertyGroup>
+
+</Project>
