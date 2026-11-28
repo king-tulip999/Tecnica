@@ -52,6 +52,7 @@ internal static class Palettes
         ["SidebarBg"] = "Surface",["BgGlow"] = "Bg", ["BgGlowFar"] = "Bg", ["LiftedBg"] = "Surface",
         ["InputEdge"] = "Line", ["InputEdgeHover"] = "LineStrong", ["FocusEdge"] = "Accent", ["FocusGap"] = "Transparent",
         ["SegmentBg"] = "Transparent", ["SegmentEdge"] = "BtnOutline", ["EyebrowText"] = "TextFaint", ["TooltipEdge"] = "LineStrong",
+        ["CardLine"] = "LineStrong", ["InsetEdge"] = "Line",
         ["Selected"] = "HoverRaised", ["SelectedHover"] = "HoverRaised", ["SelectedEdge"] = "LineStrong", ["IconWell"] = "TileRaised", ["IconInk"] = "Text",
     };
 

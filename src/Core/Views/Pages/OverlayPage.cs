@@ -200,11 +200,18 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
         var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         _layoutBar.Margin = new Thickness(0, 0, 26, 0);
         tools.Children.Add(_layoutBar);
-        tools.Children.Add(Ui.PageSwitch("Show the overlay", _visible, ShowHelp));
+        _visibleRow = Ui.PageSwitch("Show the overlay", _visible, ShowHelp);
+        tools.Children.Add(_visibleRow);
         Grid.SetColumn(tools, 1);
         header.Children.Add(tools);
         _body.Children.Add(header);
+        _offBanner = Ui.OffBanner("The overlay is off", "Nothing shows over your games until it's turned on.",
+            "Show the overlay", () => _app.SetOverlayVisible(true));
+        _body.Children.Add(_offBanner);
+        RefreshStatus();
     }
+
+    private FrameworkElement? _offBanner, _visibleRow;
 
     private readonly StackPanel _layoutBar = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
 
@@ -227,6 +234,10 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
 
     private readonly ContentControl _statusChip = new() { Focusable = false, VerticalAlignment = VerticalAlignment.Center };
 
+    private readonly ContentControl _sourceChip = new() { Focusable = false, VerticalAlignment = VerticalAlignment.Center };
+
+    private int _shownSource = -1;
+
     private void BuildStatus()
     {
         var title = ToggleCards.RowTitle("Show the overlay");
@@ -242,6 +253,8 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
     private void RefreshStatus()
     {
         _statusChip.Content = null;
+        if (_offBanner is not null) _offBanner.Visibility = O.Visible ? Visibility.Collapsed : Visibility.Visible;
+        if (_visibleRow is not null) _visibleRow.Visibility = O.Visible ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void BuildPreview()
@@ -265,6 +278,9 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
         var hint = TextFit.TipWhenTrimmed(new TextBlock { Text = "Drag values or group names to reorder", Style = Ui.Res<Style>("Caption"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis });
         Grid.SetColumn(hint, 1);
         head.Children.Add(hint);
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(_sourceChip, 2);
+        head.Children.Add(Detached(_sourceChip));
         stack.Children.Add(head);
         stack.Children.Add(new Tile { Margin = new Thickness(0, 10, 0, 0), Child = new Tile { Child = scene, ClipToBounds = true } });
         if (_closeUpBox.Child is null)
@@ -513,8 +529,8 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
                 new[] { "Smoothest numbers, slightly more CPU", "Redraws twice a second", "The lightest; numbers jump less" }),
             D(() => O.UpdateIntervalMs == 500, () => O.UpdateIntervalMs = 500, "2 " + Units.Hz)), "overlay.rate"));
         general.Add(Ui.SettingRow("FPS statistics", "Averages and 1% low, per game session.", ResetButton()));
-        general.Add(Anchored(Ui.SettingRow("Show / hide", null, hotkey), "overlay.hotkey"));
-        general.Add(Anchored(Ui.SettingRow("Reset FPS statistics", null,
+        general.Add(Anchored(Ui.SettingRow("Show / hide keybind", null, hotkey), "overlay.hotkey"));
+        general.Add(Anchored(Ui.SettingRow("Reset statistics keybind", null,
             HotkeyEditor("overlay.fps", () => O.ResetFpsHotkey, hk => O.ResetFpsHotkey = hk)), "overlay.fpshotkey"));
         return general;
     }
@@ -536,6 +552,16 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
             BuildSettings();
             return Task.CompletedTask;
         });
+        yield return ("overlay-off", () => ShowVisible(false));
+        yield return ("overlay-on", () => ShowVisible(true));
+    }
+
+    private Task ShowVisible(bool on)
+    {
+        O.Visible = on;
+        _visible.IsChecked = on;
+        RefreshStatus();
+        return Task.CompletedTask;
     }
 
     private IEnumerable<FrameworkElement> AccentRows(Func<Func<bool>, Action, string, Ui.SettingDefault> D)
@@ -562,7 +588,7 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
             D(() => L.Style == std.Style, () => L.Style = std.Style, std.Style.ToString())), "overlay.style"));
         general.Add(Anchored(Ui.SettingRow("Text size", null, MarksStartSize(Ui.SliderWithValue(60, 200, L.FontScale, "{0:0}%", v => { _growNext = true; L.FontScale = (int)v; Changed(); }, 105, 5)),
             D(() => L.FontScale == std.FontScale, () => L.FontScale = std.FontScale, std.FontScale + "%")), "overlay.font"));
-        general.Add(Anchored(Ui.SettingRow("Background", null, Ui.SliderWithValue(0, 100, L.BackgroundOpacity, "{0:0}%", v => Fading(() => { L.BackgroundOpacity = (int)v; Changed(); }), 105, 5),
+        general.Add(Anchored(Ui.SettingRow("Background opacity", null, Ui.SliderWithValue(0, 100, L.BackgroundOpacity, "{0:0}%", v => Fading(() => { L.BackgroundOpacity = (int)v; Changed(); }), 105, 5),
             D(() => L.BackgroundOpacity == std.BackgroundOpacity, () => L.BackgroundOpacity = std.BackgroundOpacity, std.BackgroundOpacity + "%")), "overlay.opacity"));
         general.AddRange(AccentRows(D));
         general.Add(Anchored(Ui.SettingRow("Frame-time graph", null,
@@ -575,7 +601,7 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
         heads.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var dataHead = Ui.Text("Data and keybinds", "H2");
         Grid.SetColumn(dataHead, 2);
-        heads.Children.Add(Ui.Text("Look", "H2"));
+        heads.Children.Add(Ui.Text("Appearance", "H2"));
         heads.Children.Add(dataHead);
         var lookRows = new SettingsFlow { MaxColumns = 1 };
         foreach (var row in general) lookRows.Children.Add(row);
@@ -605,7 +631,12 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
     private void BuildPosition()
     {
         var position = new SettingsFlow();
-        position.Children.Add(Ui.Text("Position", "H2"));
+        var head = new DockPanel { LastChildFill = false };
+        head.Children.Add(Ui.Text("Position", "H2"));
+        var hint = new TextBlock { Text = "Click a corner", Style = Ui.Res<Style>("Caption"), VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(hint, Dock.Right);
+        head.Children.Insert(0, hint);
+        position.Children.Add(head);
         _builtMonitors = MonitorSignature();
         var map = new OverlayPlacementMap(() => L, Changed) { Margin = new Thickness(0, 10, 0, 0) };
         position.Children.Add(Anchored(map, "overlay.position"));
@@ -1065,6 +1096,25 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
         _previewNote.Text = game is not null
             ? $"Live values · FPS from {game.Value.Name}"
             : L.ShowGraph ? "Sample FPS and frame times until a game is running." : "Sample FPS until a game is running.";
+        int source = _app.Demo ? 2 : game is not null ? 1 : 0;
+        if (source != _shownSource)
+        {
+            _shownSource = source;
+            var chip = source switch
+            {
+                2 => Ui.Chip("Demo data", "SlateSoft", "SlateDeep"),
+                1 => Ui.Chip("Live", "SageSoft", "SageDeep"),
+                _ => Ui.Chip("Sample FPS", "WarnSoft", "WarnDeep"),
+            };
+            chip.Margin = new Thickness(8, 0, 0, 0);
+            chip.ToolTip = source switch
+            {
+                2 => "Demo mode: every value is made up",
+                1 => "Every value is read from this PC now",
+                _ => "Hardware values are live; FPS and frame times are a sample until a game is running",
+            };
+            _sourceChip.Content = chip;
+        }
         try
         {
             double dpi = VisualTreeHelper.GetDpi(_preview).DpiScaleX;

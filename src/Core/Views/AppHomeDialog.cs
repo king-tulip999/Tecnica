@@ -12,12 +12,10 @@ internal static class AppHomeDialog
     {
         if (app.Demo || app.Config.Ui.HomeOfferOff || !UpdateService.CanSelfInstall || Environment.ProcessPath is not { } exe) return false;
         if (AppHome.PassingThrough(exe) is not { } place) return false;
-        if (await Ask(window, app, place) is not { } target) return false;
-        App.RelaunchAfterExit("", AppHome.RemoveSteps(exe), target);
-        return true;
+        return await Ask(window, app, place, exe);
     }
 
-    private static async Task<string?> Ask(MainWindow window, AppServices app, PassingPlace place)
+    private static async Task<bool> Ask(MainWindow window, AppServices app, PassingPlace place, string exe)
     {
         string name = AppIdentity.Name;
         string title = place == PassingPlace.Downloads ? $"{name} is running from Downloads" : $"{name} is running from a temporary folder";
@@ -97,7 +95,7 @@ internal static class AppHomeDialog
             });
             if (target is not null)
             {
-                window.CloseModal(true);
+                await AppHome.OpenMoved(target, exe);
                 return;
             }
             Say(failure);
@@ -110,6 +108,6 @@ internal static class AppHomeDialog
         buttons.Children.Add(later);
         buttons.Children.Add(move);
         Show(folder);
-        return await window.ShowModal(card) ? target : null;
+        return await window.ShowModal(card);
     }
 }

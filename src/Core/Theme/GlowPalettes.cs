@@ -37,29 +37,39 @@ internal static class GlowPalettes
     }
 
     public static readonly IReadOnlyDictionary<string, Color> Tecnica = With(Shared(),
+        ("Surface", "#0F1015"), ("Panel", "#15161C"), ("SurfaceAlt", "#0B0C10"),
+        ("TileRaised", "#1A1B22"), ("TileEdge", "#24252E"),
+        ("Line", "#202129"), ("LineStrong", "#383A45"), ("CardLine", "#272832"), ("InsetEdge", "#1D1E26"),
+        ("TextMuted", "#B8B1A5"), ("TextFaint", "#9C9589"), ("EyebrowText", "#9C9589"),
+        ("SegmentBg", "#0B0C10"), ("SegmentEdge", "#2E3039"),
         ("Accent", "#49C8F5"), ("AccentHover", "#64D0F6"), ("AccentPressed", "#399CBF"), ("AccentEdge", "#49C8F5"),
-        ("AccentSoft", "#172A3B"), ("AccentText", "#8ADCFA"),
-        ("Hover", "#1D1D24"), ("HoverRaised", "#2A2A33"),
+        ("AccentSoft", "#14293A"), ("AccentText", "#8ADCFA"),
+        ("Hover", "#1C1D24"), ("HoverRaised", "#272832"),
         ("Slate", "#A8E6FF"), ("SlateSoft", "#242B38"), ("SlateDeep", "#A8E6FF"), ("FocusEdge", "#A8E6FF"),
         ("Meter1", "#49C8F5"), ("Meter2", "#49C8F5"), ("Meter3", "#49C8F5"),
         ("GraphSoft", "#142D3B"), ("ScrollThumbBrushDrag", "#399CBF"),
         ("BgGlow", "#0A1A24"));
 
     public static readonly IReadOnlyDictionary<string, Color> Velocita = With(Shared(),
+        ("Bg", "#08080B"), ("Surface", "#0F0F14"), ("Panel", "#15151B"), ("SurfaceAlt", "#0B0B0F"),
+        ("TileRaised", "#1B1B22"), ("TileEdge", "#25252E"),
+        ("Line", "#212129"), ("LineStrong", "#393945"), ("CardLine", "#28282F"), ("InsetEdge", "#1E1E26"),
+        ("TextMuted", "#B8B1A5"), ("TextFaint", "#9C9589"), ("EyebrowText", "#9C9589"),
+        ("SegmentBg", "#0B0B0F"), ("SegmentEdge", "#2F2F39"),
         ("Accent", "#DB156B"), ("AccentHover", "#E03881"), ("AccentPressed", "#AB1053"), ("AccentEdge", "#DB156B"),
         ("AccentSoft", "#2F0D25"), ("AccentText", "#F5559A"),
-        ("Hover", "#1D1D24"), ("HoverRaised", "#2A2A33"),
+        ("Hover", "#1D1D25"), ("HoverRaised", "#282832"),
         ("Slate", "#49C8F5"), ("SlateSoft", "#162637"), ("SlateDeep", "#8ADCFA"), ("FocusEdge", "#F5559A"),
         ("Meter1", "#DB156B"), ("Meter2", "#DB156B"), ("Meter3", "#DB156B"),
         ("GraphText", "#FF9CC4"), ("GraphSoft", "#310920"), ("ScrollThumbBrushDrag", "#AB1053"),
         ("BgGlow", "#150A10"));
 
-    public static readonly IReadOnlyDictionary<string, Color> Livrea = With(Shared(),
-        ("Accent", "#9B5CFF"), ("AccentHover", "#AB77FF"), ("AccentPressed", "#7A47CC"), ("AccentEdge", "#9B5CFF"),
-        ("AccentSoft", "#21143A"), ("AccentText", "#C19BFF"),
+    public static readonly IReadOnlyDictionary<string, Color> Cromatica = With(Shared(),
+        ("Accent", "#FF7A1A"), ("AccentHover", "#FF9147"), ("AccentPressed", "#CC6215"), ("AccentEdge", "#FF7A1A"),
+        ("AccentSoft", "#33190A"), ("AccentText", "#FFAA6B"),
         ("Hover", "#1D1D24"), ("HoverRaised", "#2A2A33"),
-        ("Slate", "#49C8F5"), ("SlateSoft", "#162637"), ("SlateDeep", "#8ADCFA"), ("FocusEdge", "#C19BFF"),
-        ("Meter1", "#9B5CFF"), ("Meter2", "#9B5CFF"), ("Meter3", "#9B5CFF"),
-        ("GraphText", "#D4BAFF"), ("GraphSoft", "#1E1236"), ("ScrollThumbBrushDrag", "#7A47CC"),
-        ("BgGlow", "#100A18"));
+        ("Slate", "#49C8F5"), ("SlateSoft", "#162637"), ("SlateDeep", "#8ADCFA"), ("FocusEdge", "#FFAA6B"),
+        ("Meter1", "#FF7A1A"), ("Meter2", "#FF7A1A"), ("Meter3", "#FF7A1A"),
+        ("GraphText", "#FFC59A"), ("GraphSoft", "#2B1608"), ("ScrollThumbBrushDrag", "#CC6215"),
+        ("BgGlow", "#170D07"));
 }

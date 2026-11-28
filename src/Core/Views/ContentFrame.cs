@@ -34,7 +34,7 @@ internal sealed class ContentFrame : Decorator
     protected override Size MeasureOverride(Size available)
     {
         if (Child is not FrameworkElement child) return default;
-        var (scale, width) = Fit(available.Width, _designWidth, 1);
+        var (scale, width) = Fit(available.Width, _designWidth / WindowScale.Factor, 1);
         if (Math.Abs(_scale.ScaleX - scale) > 0.0005) _scale.ScaleX = _scale.ScaleY = scale;
         if (!ReferenceEquals(child.LayoutTransform, _scale)) child.LayoutTransform = _scale;
         child.Measure(new Size(double.IsInfinity(width) ? width : width * scale, available.Height));
@@ -45,7 +45,7 @@ internal sealed class ContentFrame : Decorator
     protected override Size ArrangeOverride(Size final)
     {
         if (Child is not FrameworkElement child) return final;
-        var (scale, width) = Fit(final.Width, _designWidth, 1);
+        var (scale, width) = Fit(final.Width, _designWidth / WindowScale.Factor, 1);
         double w = Math.Min(final.Width, width * scale);
         double x = _centered ? Math.Max(0, (final.Width - w) / 2) : 0;
         child.Arrange(new Rect(x, 0, w, final.Height));

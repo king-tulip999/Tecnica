@@ -16,6 +16,15 @@ public sealed class WordmarkText : FrameworkElement
     public static readonly DependencyProperty ForegroundProperty = DependencyProperty.Register(
         nameof(Foreground), typeof(Brush), typeof(WordmarkText), new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.AffectsRender, Reshape));
 
+    public static readonly DependencyProperty SkipLeadProperty = DependencyProperty.Register(
+        nameof(SkipLead), typeof(bool), typeof(WordmarkText), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender, Reshape));
+
+    public bool SkipLead
+    {
+        get => (bool)GetValue(SkipLeadProperty);
+        set => SetValue(SkipLeadProperty, value);
+    }
+
     public double InkHeight
     {
         get => (double)GetValue(InkHeightProperty);
@@ -46,9 +55,9 @@ public sealed class WordmarkText : FrameworkElement
     private void Shape()
     {
         if (_letters is not null) return;
-        string word = Brand.Wordmark;
         double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        var probe = Formatted(word, Brand.WordmarkBody, 100, Brushes.Black, dip);
+        var probe = Formatted(Brand.Wordmark, Brand.WordmarkBody, 100, Brushes.Black, dip);
+        string word = SkipLead ? Brand.Wordmark[1..] : Brand.Wordmark;
         double size = 100 * InkHeight * InkScale / probe.Extent, k = size / 100;
         double inkTop = (probe.Height + probe.OverhangAfter - probe.Extent) * k;
         double top = Snap((InkHeight - probe.Extent * k) / 2 - inkTop, dip);
@@ -57,7 +66,7 @@ public sealed class WordmarkText : FrameworkElement
         _origins = new Point[word.Length];
         for (int i = 0; i < word.Length; i++)
         {
-            var letter = Formatted(word[i].ToString(), i == 0 ? Brand.WordmarkLead : Brand.WordmarkBody, size, Foreground, dip);
+            var letter = Formatted(word[i].ToString(), i == 0 && !SkipLead ? Brand.WordmarkLead : Brand.WordmarkBody, size, Foreground, dip);
             _letters[i] = letter;
             _origins[i] = new Point(Snap(x, dip), top);
             x += letter.WidthIncludingTrailingWhitespace + (i < word.Length - 1 ? gap : 0);

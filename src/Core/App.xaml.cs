@@ -75,9 +75,10 @@ public partial class App : Application
             System.Globalization.CultureInfo.CurrentCulture = culture;
         }
 
+        string? movedFrom = !demo && ArgValue(e.Args, AppHome.MovedFromArg) is { } movedPid && int.TryParse(movedPid, out int oldPid) ? Handover.TakeOver(oldPid) : null;
         if (!demo && !SingleInstance.TryAcquire())
         {
-            if (Handover.OlderCopy() is not { } older || !Handover.Close(older) || !SingleInstance.TryAcquire())
+            if (Handover.OlderCopy() is not { } older || !Handover.Close(older.Pid) || !SingleInstance.TryAcquire())
             {
                 SingleInstance.SignalExisting();
                 Shutdown();
@@ -89,6 +90,7 @@ public partial class App : Application
                 return;
             }
         }
+        if (movedFrom is not null) Task.Run(() => AppHome.RemoveOld(movedFrom));
         if (!demo) NotificationIdentity.Register();
         bool tookOverFans = !demo && FanService.StopRunning(TimeSpan.FromSeconds(12));
 
@@ -114,6 +116,7 @@ public partial class App : Application
             ConfigStore.ReadOnly = true;
             config = ConfigStore.Normalize(ConfigStore.Fresh());
             if (!fresh) UseDemoConfig(ref config);
+            config.Ui.CloseToTray = false;
         }
         else
         {
@@ -356,12 +359,27 @@ public partial class App : Application
             try { File.AppendAllText(perf, "error " + ex.ToString().Replace(Environment.NewLine, " | ") + Environment.NewLine); } catch { }
             Environment.Exit(1);
         }
+        if (ExeMissing(ex))
+        {
+            if (!_quitOrphan)
+            {
+                _quitOrphan = true;
+                Current.Dispatcher.BeginInvoke(new Action(Quit));
+            }
+            return;
+        }
 
         MessageBox.Show(
             $"{AppIdentity.Name} hit an unexpected error but is still running.\n\n" + ex.Message +
             $"\n\nDetails were written to {Path.Combine(ConfigStore.Folder, "error.log")}.",
             $"{AppIdentity.Name}", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
+
+    private static bool _quitOrphan;
+
+    internal static bool ExeMissing(Exception ex) =>
+        ex.GetBaseException() is FileNotFoundException or FileLoadException
+        && Environment.ProcessPath is { } exe && !AppIdentity.DevBuild && !File.Exists(exe);
 
     private const long LogLimit = 1 << 20;
     private static readonly object LogGate = new();

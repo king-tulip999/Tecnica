@@ -11,7 +11,7 @@ internal sealed record ReleaseInfo(Version Version, string Tag, string Notes, st
 
 internal enum UpdateState { Idle, Checking, UpToDate, Available, Downloading, Failed, NotConfigured }
 
-internal sealed class UpdateService
+internal sealed partial class UpdateService
 {
     public const string Owner = "king-tulip999";
 
@@ -20,7 +20,7 @@ internal sealed class UpdateService
     internal static string RepositoryOf(AppKind kind) => Owner + "/" + kind switch
     {
         AppKind.Tecnica => "Tecnica",
-        AppKind.Livrea => "Livrea",
+        AppKind.Cromatica => "Cromatica",
         _ => "Velocita",
     };
 
@@ -80,7 +80,7 @@ internal sealed class UpdateService
     public bool Available => Latest is { } latest
         && (State is UpdateState.Available or UpdateState.Downloading || State == UpdateState.Checking && latest.Version > Installed);
 
-    public static bool CanSelfInstall => Environment.ProcessPath is not null && !File.Exists(Path.Combine(AppContext.BaseDirectory, AppIdentity.Name + ".dll"));
+    public static bool CanSelfInstall => Environment.ProcessPath is not null && !AppIdentity.DevBuild;
 
     private UpdateSettings S => _app.Config.Updates;
 
@@ -112,6 +112,12 @@ internal sealed class UpdateService
     private void NoteSeenVersion(bool updatedArg)
     {
         (JustUpdated, UpdatedFrom) = Seen(Installed, S.SeenVersion, updatedArg);
+        if (!JustUpdated) MarkSeen();
+    }
+
+    public void MarkSeen()
+    {
+        if (_app.Demo) return;
         var tag = Tag(Installed);
         if (S.SeenVersion == tag) return;
         S.SeenVersion = tag;
@@ -392,12 +398,38 @@ internal sealed class UpdateService
 
     internal static bool NeedsSharedReleases(string ownJson) => Newest(ownJson) is null;
 
-    public async Task<List<ReleaseInfo>> ReleasesUpToInstalledAsync()
+    public async Task<List<ReleaseInfo>> ReleasesUpToInstalledAsync(Version? since)
     {
+        if (_app.Demo)
+        {
+            List<ReleaseInfo>? demo = null;
+            DemoReleases(ref demo);
+            if (demo is not null) return demo.Where(r => r.Version <= Installed).ToList();
+        }
         if (Repository.Length == 0) throw new InvalidOperationException("No release page is set up for this build.");
-        try { return Releases(await ReleasesJsonAsync(), Installed); }
+        List<ReleaseInfo> own = new();
+        try { own = Releases(await Http.GetStringAsync(ReleasesApi), Installed); }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound) { }
+        if (!NeedsOlderReleases(own, since)) return own;
+        try { return Merge(own, Releases(await Http.GetStringAsync(ReleasesApiOf(SharedRepository)), Installed)); }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound && own.Count > 0) { return own; }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound) { throw new InvalidOperationException("The release page couldn't be found.", ex); }
     }
+
+    static partial void DemoReleases(ref List<ReleaseInfo>? releases);
+
+    internal static bool NeedsOlderReleases(List<ReleaseInfo> own, Version? since) =>
+        own.Count == 0 || since is null || own.Min(r => r.Version) > since;
+
+    internal static List<ReleaseInfo> Merge(List<ReleaseInfo> own, List<ReleaseInfo> shared) =>
+        own.Concat(shared.Where(s => own.All(o => o.Version != s.Version)))
+            .OrderByDescending(r => r.Version).ThenByDescending(r => r.Published).ToList();
+
+    internal static List<ReleaseInfo> Between(List<ReleaseInfo> releases, Version? since, Version installed) =>
+        releases.Where(r => r.Version <= installed && (since is null || r.Version > since)).ToList();
+
+    public static string ListPageFor(ReleaseInfo? newest) =>
+        newest is not null && IsPageOf(newest.PageUrl, SharedRepository) ? $"https://github.com/{SharedRepository}/releases" : $"https://github.com/{Repository}/releases";
 
     internal static List<ReleaseInfo> Releases(string json, Version? upTo = null)
     {

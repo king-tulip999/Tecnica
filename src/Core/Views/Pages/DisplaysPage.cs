@@ -15,7 +15,7 @@ internal sealed class DisplaysPage : UserControl, IPage, IScreenshotStates, ISho
     private readonly AppServices _app;
     private readonly MainWindow _window;
     private readonly StackPanel _body = new() { Margin = BodyMargin };
-    private readonly ArrangementCanvas _canvas = new();
+    private readonly ArrangementCanvas _canvas = new() { FillsSpace = true };
     private readonly StackPanel _details = new();
     private readonly WrapPanel _offMonitors = new() { Margin = new Thickness(11, 0, 3, 3), HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Border _pendingBar;
@@ -79,7 +79,7 @@ internal sealed class DisplaysPage : UserControl, IPage, IScreenshotStates, ISho
         Grid.SetColumn(buttons, 2);
         bar.Children.Add(buttons);
         _pendingBar = Ui.PendingBar(new Tile { Child = bar });
-        var barHolder = new Border { Padding = new Thickness(23, 8, 23, 16), Child = _pendingBar };
+        var barHolder = new Border { Padding = new Thickness(Ui.PageSide, 8, Ui.PageSide, Ui.PageSide), Child = _pendingBar };
         barHolder.SetResourceReference(Border.BackgroundProperty, "Bg");
         var barFrame = Ui.PageFrame(barHolder);
         Grid.SetRow(barFrame, 1);
@@ -90,13 +90,11 @@ internal sealed class DisplaysPage : UserControl, IPage, IScreenshotStates, ISho
         BuildPage();
     }
 
-    private const double CanvasMaxHeight = 356;
-
     private void FitCanvas(ScrollViewer scroll)
     {
         if (!_canvas.IsVisible || scroll.ViewportHeight <= 0) return;
         double rest = scroll.ExtentHeight - _canvas.ActualHeight;
-        _canvas.LimitHeight(Math.Min(CanvasMaxHeight, scroll.ViewportHeight - rest));
+        _canvas.LimitHeight(scroll.ViewportHeight - rest);
     }
 
     private bool _shown, _reloadQueued, _profilesQueued;
@@ -184,7 +182,7 @@ internal sealed class DisplaysPage : UserControl, IPage, IScreenshotStates, ISho
         var active = _app.DisplayProfiles.Active;
         list.Children.Add(ListDetail.Heading("Setups", first: true));
         if (setups.Count == 0)
-            list.Children.Add(ListDetail.Note("Set your monitors up the way you like, then Save current setup. One for each: desk, triples, TV…"));
+            list.Children.Add(ListDetail.Note("Set your monitors up the way you like, then Save as new setup. One for each: desk, triples, TV…"));
         else
         {
             var rows = ListDetail.Reorder();
@@ -197,6 +195,14 @@ internal sealed class DisplaysPage : UserControl, IPage, IScreenshotStates, ISho
             rows.Moved += MoveSetup;
             list.Children.Add(rows);
             if (setups.Count > 1) list.Children.Add(ListDetail.DragHint());
+        }
+        if (!_onCurrent)
+        {
+            var save = SaveCurrentButton("GhostButton");
+            save.HorizontalAlignment = HorizontalAlignment.Stretch;
+            save.Margin = new Thickness(5, 10, 5, 0);
+            save.ToolTip = "Adds a new setup from the monitors, wallpapers and audio devices that are on right now";
+            list.Children.Add(save);
         }
         list.Children.Add(ListDetail.Rule());
         list.Children.Add(ListDetail.Heading("This PC"));
@@ -235,7 +241,7 @@ internal sealed class DisplaysPage : UserControl, IPage, IScreenshotStates, ISho
             _split.Show(_currentView, animate);
             return;
         }
-        _setupDetail = new DisplaySetupDetail(_app, _window, _selectedSetup, _selectedSetup == _app.DisplayProfiles.Active, () => HasPending, () => ShowDetail(animate: false), SaveCurrentButton("GhostButton"));
+        _setupDetail = new DisplaySetupDetail(_app, _window, _selectedSetup, _selectedSetup == _app.DisplayProfiles.Active, () => HasPending, () => ShowDetail(animate: false), Pick);
         Ui.Anchor(_setupDetail, SetupAnchor);
         _split.Show(_setupDetail, animate);
         _split.ListFooter.Content = _setupDetail.Changes;
@@ -243,7 +249,7 @@ internal sealed class DisplaysPage : UserControl, IPage, IScreenshotStates, ISho
         if (animate && _setupDetail.Changes is { } changes) Motion.FadeIn(changes);
     }
 
-    private Button SaveCurrentButton(string style) => Ui.LabeledButton("I.Save", "Save current setup", SaveCurrent, style);
+    private Button SaveCurrentButton(string style) => Ui.LabeledButton("I.Save", "Save as new setup", SaveCurrent, style);
 
     private void SaveCurrent()
     {

@@ -272,6 +272,11 @@ internal interface IPage
     void OnHidden();
 }
 
+internal interface IFlushOnQuit
+{
+    Task FlushAsync();
+}
+
 internal interface IRevealAnchor
 {
     bool Reveal(string anchor);

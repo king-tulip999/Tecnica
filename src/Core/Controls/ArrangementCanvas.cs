@@ -42,7 +42,11 @@ public sealed class ArrangementCanvas : Canvas
 
     public double MaxFitHeight { get; set; } = 356;
 
-    private const double Pad = 32, MaxScale = 0.13;
+    public bool FillsSpace { get; set; }
+
+    private const double Pad = 32;
+
+    private static readonly double MaxScale = 0.13 / Views.WindowScale.Base;
 
     public ArrangementCanvas()
     {
@@ -70,7 +74,7 @@ public sealed class ArrangementCanvas : Canvas
         double w = _tiles.Max(t => t.X + t.Width) - _tiles.Min(t => t.X);
         double h = _tiles.Max(t => t.Y + t.Height) - _tiles.Min(t => t.Y);
         double scale = Math.Min((ActualWidth - Pad * 2) / Math.Max(1, w), MaxScale);
-        double fit = Math.Round(Math.Clamp(h * scale + Pad * 2, MinFitHeight, MaxFitHeight));
+        double fit = Math.Round(Math.Clamp(FillsSpace ? MaxFitHeight : h * scale + Pad * 2, MinFitHeight, MaxFitHeight));
         if (Math.Abs(fit - Height) > 0.5) Height = fit;
     }
 

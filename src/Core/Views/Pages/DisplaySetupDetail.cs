@@ -30,31 +30,39 @@ internal sealed class DisplaySetupDetail : StackPanel
 
     public void MarkEdited() => _pending.Show();
 
-    public DisplaySetupDetail(AppServices app, MainWindow window, DisplayProfile setup, bool isActive, Func<bool> hasPending, Action rebuild, FrameworkElement saveCurrent)
+    public DisplaySetupDetail(AppServices app, MainWindow window, DisplayProfile setup, bool isActive, Func<bool> hasPending, Action rebuild, Action<DisplayProfile> pick)
     {
         _app = app;
         _window = window;
         _setup = setup;
         _hasPending = hasPending;
         _rebuild = rebuild;
+        _pick = pick;
         _error.SetResourceReference(TextBlock.ForegroundProperty, "DangerDeep");
 
         var marks = new List<FrameworkElement>();
         if (isActive) marks.Add(Ui.Chip("Active", "AccentSoft", "AccentText"));
 
-        var actions = new List<FrameworkElement>
-        {
-            saveCurrent,
-            Ui.LabeledButton("I.Trash", "Delete", () => _ = DeleteAsync(), "DangerButton"),
-        };
-        var more = Ui.IconButton("I.More", "More for this setup", () => { });
+        var actions = new List<FrameworkElement>();
+        var more = Ui.IconButton("I.More", "Manage this setup", () => { });
         more.Click += (_, _) =>
         {
             var menu = new ContextMenu { PlacementTarget = more, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
             Ui.DropBelow(menu);
-            var update = new MenuItem { Header = "Overwrite with current", ToolTip = "Save the setup that's on right now (layout, wallpapers and audio devices) into this one" };
+            var rename = new MenuItem { Header = "Rename…" };
+            rename.Click += (_, _) => _ = RenameAsync();
+            menu.Items.Add(rename);
+            var duplicate = new MenuItem { Header = "Duplicate", ToolTip = "A copy without the keyboard shortcut" };
+            duplicate.Click += (_, _) => Duplicate();
+            menu.Items.Add(duplicate);
+            var update = new MenuItem { Header = "Overwrite with current setup", ToolTip = "Save the layout, wallpapers and audio devices that are on right now into this setup. Undo is offered." };
             update.Click += (_, _) => UpdateToCurrent();
             menu.Items.Add(update);
+            menu.Items.Add(new Separator());
+            var delete = new MenuItem { Header = "Delete…" };
+            delete.SetResourceReference(Control.ForegroundProperty, "DangerDeep");
+            delete.Click += (_, _) => _ = DeleteAsync();
+            menu.Items.Add(delete);
             menu.IsOpen = true;
         };
         actions.Add(more);
@@ -65,6 +73,14 @@ internal sealed class DisplaySetupDetail : StackPanel
             apply.ToolTip = isActive ? "Something changed since it was applied" : string.Join("\n", changes.Select(c => c.Text));
             actions.Add(apply);
         }
+        else
+        {
+            var applied = Ui.IconText("I.Check", new TextBlock { Text = "Applied", FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center }, "SageDeep");
+            applied.VerticalAlignment = VerticalAlignment.Center;
+            applied.Margin = new Thickness(4, 0, 4, 0);
+            applied.ToolTip = "Everything in this setup matches what's on now";
+            actions.Add(applied);
+        }
         Children.Add(ListDetail.Head(setup.Name, () => _ = RenameAsync(), marks, actions));
 
         if (setup.Layout is null)
@@ -72,8 +88,7 @@ internal sealed class DisplaySetupDetail : StackPanel
         else
             Children.Add(Arrangement(setup.Layout));
 
-        var facts = Summary(setup).ToList();
-        if (facts.Count > 0) Changes = ListDetail.SideFacts("What applying it changes", facts);
+        Changes = ListDetail.SideFacts("Setup summary", Summary(setup).ToList());
 
         Children.Add(ListDetail.Divider());
         _editor = new DisplayProfileEditor(app, setup, hasPending());
@@ -85,16 +100,39 @@ internal sealed class DisplaySetupDetail : StackPanel
         _editor.Edited += _pending.Show;
     }
 
-    private static IEnumerable<(string, string)> Summary(DisplayProfile p)
+    private const string Unchanged = "Left as is";
+
+    private static IEnumerable<(string, string, bool)> Summary(DisplayProfile p)
     {
-        if (p.Hdr != HdrMode.Unchanged) yield return ("HDR", p.Hdr == HdrMode.On ? "On" : "Off");
-        if (p.Taskbar != TaskbarMode.Unchanged) yield return ("Taskbar", p.Taskbar == TaskbarMode.MainOnly ? "Main display only" : "Every display");
-        if (p.Wallpapers.Count > 0) yield return ("Wallpaper", "Set on " + SimRacing.Race.RaceFormat.Count(p.Wallpapers.Count, "display"));
-        if (p.Audio?.PlaybackName is { } speakers) yield return ("Output", speakers);
-        if (p.Audio?.RecordingName is { } mic) yield return ("Microphone", mic);
-        if (p.Volume is { } vol) yield return ("Volume", $"{vol}%");
-        if (p.Apps.Count > 0) yield return ("Opens", string.Join(", ", p.Apps.Select(a => Display.ProfileApps.DisplayName(a)).Where(n => n.Length > 0)));
-        if (p.CloseAppsOnLeave && p.Apps.Count > 0) yield return ("When left", "Closes its apps");
+        yield return ("Layout", p.Layout is null ? Unchanged : "Saved arrangement", p.Layout is not null);
+        yield return ("HDR", p.Hdr switch { HdrMode.On => "On", HdrMode.Off => "Off", _ => Unchanged }, p.Hdr != HdrMode.Unchanged);
+        yield return ("Taskbar", p.Taskbar switch { TaskbarMode.MainOnly => "Main display only", TaskbarMode.AllDisplays => "Every display", _ => Unchanged }, p.Taskbar != TaskbarMode.Unchanged);
+        yield return ("Wallpaper", p.Wallpapers.Count > 0 ? "Set on " + SimRacing.Race.RaceFormat.Count(p.Wallpapers.Count, "display") : Unchanged, p.Wallpapers.Count > 0);
+        yield return ("Output", p.Audio?.PlaybackName ?? Unchanged, p.Audio?.PlaybackName is not null);
+        yield return ("Microphone", p.Audio?.RecordingName ?? Unchanged, p.Audio?.RecordingName is not null);
+        yield return ("Volume", p.Volume is { } vol ? $"{vol}%" : Unchanged, p.Volume is not null);
+        var apps = p.Apps.Select(a => Display.ProfileApps.DisplayName(a)).Where(n => n.Length > 0).ToList();
+        yield return ("Opens", apps.Count > 0 ? string.Join("\n", apps) : "No apps", apps.Count > 0);
+        if (apps.Count > 0)
+            yield return ("Switch away", p.CloseAppsOnLeave ? "Closes its apps" : "Leaves its apps open", p.CloseAppsOnLeave);
+    }
+
+    private readonly Action<DisplayProfile> _pick;
+
+    private void Duplicate()
+    {
+        var copy = Config.ConfigStore.Clone(_setup);
+        string baseName = _setup.Name.Length + 5 > Ui.NameLength ? _setup.Name[..(Ui.NameLength - 5)] : _setup.Name;
+        string name = $"{baseName} copy";
+        for (int n = 2; _app.DisplayProfiles.Find(name) is not null; n++) name = $"{baseName} copy {n}";
+        copy.Name = name;
+        copy.Hotkey = null;
+        var setups = _app.Config.Displays.Profiles;
+        int at = setups.IndexOf(_setup);
+        setups.Insert(at < 0 ? setups.Count : at + 1, copy);
+        _app.DisplayProfiles.RaiseChanged();
+        _pick(copy);
+        _app.Notify("Setup duplicated", $"“{name}” is a copy of “{_setup.Name}”, without its keyboard shortcut.", NoticeKind.Success);
     }
 
     private FrameworkElement Arrangement(DisplaySnapshot layout)
@@ -200,7 +238,7 @@ internal sealed class DisplayProfileEditor
     private TaskbarMode _taskbar;
     private int? _volume;
     private readonly ComboBox _playback = new(), _recording = new();
-    private readonly CheckBox _closeOthers = new() { Content = "Close them when left", ToolTip = "When switching to another setup: asked to close, then ended if they stay open. Apps the next setup also lists keep running." };
+    private readonly CheckBox _closeOthers = new() { Content = "Close them when switching away", ToolTip = "When another setup is applied, each app is asked to close, then ended if it stays open. Apps the next setup also lists keep running." };
     private readonly CheckBox _comms = new() { Content = "Also use them for calls (Discord, Teams…)" };
     private readonly StackPanel _appRows = new();
     private readonly List<TextBox> _apps = new();
@@ -252,7 +290,7 @@ internal sealed class DisplayProfileEditor
         right.Children.Add(ListDetail.Section("Wallpapers", first: true));
         foreach (var (key, name) in WallpaperMonitors())
         {
-            var box = new TextBox { Tag = "Keep its wallpaper", Text = profile.Wallpapers.FirstOrDefault(w => string.Equals(w.Key, key, StringComparison.OrdinalIgnoreCase)).Value ?? "" };
+            var box = Ui.PathBox(new TextBox { Tag = "Keep its wallpaper", Text = profile.Wallpapers.FirstOrDefault(w => string.Equals(w.Key, key, StringComparison.OrdinalIgnoreCase)).Value ?? "" });
             _wallpapers[key] = box;
             var row = new DockPanel();
             var browse = Ui.IconButton("I.Folder", "Choose an image", () =>
@@ -283,7 +321,7 @@ internal sealed class DisplayProfileEditor
 
     private void AddAppRow(string path)
     {
-        var box = new TextBox { Tag = "Program, shortcut or script", Text = path };
+        var box = Ui.PathBox(new TextBox { Tag = "Program, shortcut or script", Text = path });
         _apps.Add(box);
         var row = new DockPanel();
         FrameworkElement? field = null;

@@ -23,7 +23,12 @@ internal static class OldData
 
     public static bool CopyOnFirstStart()
     {
-        if (!AppIdentity.IsLivrea) return Copy(OldFolder, ConfigStore.Folder, AppIdentity.Kind);
+        if (AppIdentity.DevBuild && !AppIdentity.SimHub)
+        {
+            CopyReleaseData(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), AppIdentity.ReleaseDataName), ConfigStore.Folder);
+            return false;
+        }
+        if (!AppIdentity.IsCromatica) return Copy(OldFolder, ConfigStore.Folder, AppIdentity.Kind);
         CopyLiveries(VelocitaFolder, ConfigStore.Folder);
         return false;
     }
@@ -41,9 +46,16 @@ internal static class OldData
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
+    internal static void CopyReleaseData(string release, string dev)
+    {
+        if (!Directory.Exists(release) || File.Exists(Path.Combine(dev, "config.json"))) return;
+        try { CopyFolder(release, dev, RebuiltFolders); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     internal static bool Copy(string from, string to, AppKind kind)
     {
-        if (kind == AppKind.Livrea || !Directory.Exists(from) || File.Exists(Path.Combine(to, "config.json"))) return false;
+        if (kind == AppKind.Cromatica || !Directory.Exists(from) || File.Exists(Path.Combine(to, "config.json"))) return false;
         try
         {
             Directory.CreateDirectory(to);

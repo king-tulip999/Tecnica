@@ -583,9 +583,41 @@ internal static class Ui
         if (help is not null) AddInfo(heading, help);
         AutomationProperties.SetName(toggle, label);
         ToggleCards.Row(toggle, heading, null);
-        toggle.VerticalAlignment = VerticalAlignment.Center;
+        AsPageSwitch(toggle);
         row.Children.Add(toggle);
         return row;
+    }
+
+    public static void AsPageSwitch(CheckBox toggle)
+    {
+        toggle.Style = Res<Style>("PageSwitchRow");
+        toggle.HorizontalAlignment = HorizontalAlignment.Left;
+        toggle.VerticalAlignment = VerticalAlignment.Center;
+        if (toggle.Content is Panel { Children.Count: > 0 } row && row.Children[row.Children.Count - 1] is FrameworkElement text)
+            text.Margin = new Thickness(0, 0, 11, 0);
+    }
+
+    public static Tile OffBanner(string title, string detail, string turnOn, Action run)
+    {
+        var banner = Notice("Danger", "I.Alert", title, detail, (turnOn, run));
+        if (banner.Child is Grid grid) foreach (var button in grid.Children.OfType<Button>()) button.Style = Res<Style>("PrimaryButton");
+        banner.Margin = new Thickness(0, 0, 0, PanelSpacing);
+        return banner;
+    }
+
+    public static TextBox PathBox(TextBox box)
+    {
+        void ShowEnd()
+        {
+            if (box.IsKeyboardFocusWithin) return;
+            box.CaretIndex = box.Text.Length;
+            box.ScrollToHorizontalOffset(double.MaxValue);
+            box.ToolTip = box.Text.Length > 0 ? box.Text : null;
+        }
+        box.Loaded += (_, _) => box.Dispatcher.BeginInvoke(ShowEnd, System.Windows.Threading.DispatcherPriority.Loaded);
+        box.LostKeyboardFocus += (_, _) => ShowEnd();
+        box.TextChanged += (_, _) => { if (!box.IsKeyboardFocusWithin) ShowEnd(); };
+        return box;
     }
 
     public static TextBlock Text(string text, string style = "Body", double? size = null)

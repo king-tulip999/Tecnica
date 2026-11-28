@@ -128,7 +128,7 @@ internal static class ThemeManager
         res["R.Chip"] = Round(spec.ChipRadius);
         res["R.Control"] = res["R.Input"] = Round(spec.ControlRadius);
 
-        res["CardEdge"] = res["LineStrong"];
+        res["CardEdge"] = res["CardLine"];
 
         res["Well"] = Freeze(new SolidColorBrush(Mix(p["SurfaceAlt"], p["Bg"], 0.45)));
 

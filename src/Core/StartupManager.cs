@@ -16,7 +16,7 @@ internal sealed record StartupState(bool Enabled, string? Command, bool Exposed 
 
 internal static class StartupManager
 {
-    private static string TaskName => AppIdentity.Name;
+    private static string TaskName => AppIdentity.DataName;
     private const string LegacyName = "RigControl";
     private const string LegacyRunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 

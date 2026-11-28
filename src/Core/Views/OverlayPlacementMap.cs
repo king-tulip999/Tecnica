@@ -27,6 +27,7 @@ internal sealed class OverlayPlacementMap : Grid
     private List<Rect> _boxes = new();
     private readonly TranslateTransform _glide = new();
     private readonly TextBlock _note;
+    private readonly TextBlock _where = new() { FontSize = 12.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8), ToolTip = "Click a corner of a monitor to move the overlay there" };
 
     public OverlayPlacementMap(Func<OverlayLayout> layout, Action changed)
     {
@@ -42,6 +43,8 @@ internal sealed class OverlayPlacementMap : Grid
         _note.SetResourceReference(TextBlock.ForegroundProperty, "WarnDeep");
         SetRow(_note, 2);
         Children.Add(_note);
+        _where.SetResourceReference(TextBlock.ForegroundProperty, "Text");
+        Children.Add(_where);
 
         foreach (var screen in _screens)
         {
@@ -68,7 +71,7 @@ internal sealed class OverlayPlacementMap : Grid
             _canvas.Children.Add(monitor);
             for (int i = 0; i < 4; i++)
             {
-                var slot = Hairline.Frame(new Border { Width = MiniWidth, Height = MiniHeight, IsHitTestVisible = false });
+                var slot = Hairline.Frame(new Border { Width = MiniWidth, Height = MiniHeight, IsHitTestVisible = false, Opacity = 0.7 });
                 slot.SetResourceReference(Border.BorderBrushProperty, "LineStrong");
                 slot.SetResourceReference(Border.BackgroundProperty, "Well");
                 _slots.Add(slot);
@@ -83,8 +86,9 @@ internal sealed class OverlayPlacementMap : Grid
             line.SetResourceReference(Border.BackgroundProperty, brush);
             lines.Children.Add(line);
         }
-        _mini = new Border { Width = MiniWidth, Height = MiniHeight, BorderThickness = new Thickness(3, 1, 1, 1), Child = lines, IsHitTestVisible = false, RenderTransform = _glide, Background = Brushes.Transparent };
+        _mini = new Border { Width = MiniWidth, Height = MiniHeight, BorderThickness = new Thickness(3, 1, 1, 1), Child = lines, IsHitTestVisible = false, RenderTransform = _glide };
         _mini.SetResourceReference(Border.BorderBrushProperty, "Accent");
+        _mini.SetResourceReference(Border.BackgroundProperty, "Bg");
         _hover = Hairline.Frame(new Border { Width = MiniWidth, Height = MiniHeight, IsHitTestVisible = false, Visibility = Visibility.Collapsed, Opacity = 0.8 });
         _hover.SetResourceReference(Border.BorderBrushProperty, "AccentText");
         _hover.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
@@ -224,6 +228,8 @@ internal sealed class OverlayPlacementMap : Grid
 
         int index = chosen is { } c ? _screens.IndexOf(c) : 0;
         if (index < 0) return;
+        var shown = _screens[index];
+        _where.Text = $"{Words(layout.Corner)} of monitor {shown.Number}{(shown.Primary ? " (main)" : "")}";
         var corner = CornerOf(boxes[index], layout.Corner);
         double x = corner.X, y = corner.Y;
         var from = new Point(Canvas.GetLeft(_mini), Canvas.GetTop(_mini));

@@ -29,7 +29,9 @@ internal sealed class ListDetail
         var column = new DockPanel();
         DockPanel.SetDock(ListFooter, Dock.Bottom);
         column.Children.Add(ListFooter);
+        DockPanel.SetDock(List, Dock.Top);
         column.Children.Add(List);
+        column.Children.Add(new Border());
         Ui.NoSearch(List);
         grid.Children.Add(column);
         Grid.SetColumn(Detail, 2);
@@ -185,31 +187,41 @@ internal sealed class ListDetail
         return panel;
     }
 
-    public static Tile SideFacts(string title, IReadOnlyList<(string Label, string Value)> facts)
+    public static Tile SideFacts(string title, IReadOnlyList<(string Label, string Value, bool Changed)> facts)
     {
         var grid = new Grid { Margin = new Thickness(0, 2, 0, 0) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(FactLabelWidth) });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         for (int i = 0; i < facts.Count; i++)
         {
+            var (label, value, changed) = facts[i];
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var name = new TextBlock { Text = facts[i].Label, Style = Ui.Res<Style>("Caption"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 10, 5) };
+            var name = new TextBlock { Text = label, Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 10, 6) };
             Grid.SetRow(name, i);
             grid.Children.Add(name);
-            var shown = new TextBlock { Text = facts[i].Value, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 0, 5) };
+            var shown = new TextBlock { Text = value, FontSize = 12.5, TextWrapping = TextWrapping.WrapWithOverflow, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 0, 6) };
+            shown.SetResourceReference(TextBlock.ForegroundProperty, changed ? "Heading" : "TextFaint");
+            if (changed) shown.FontWeight = FontWeights.SemiBold;
             TextCase.Verbatim(shown);
             Grid.SetRow(shown, i);
             Grid.SetColumn(shown, 1);
             grid.Children.Add(shown);
         }
+        int count = facts.Count(f => f.Changed);
+        var head = new DockPanel { LastChildFill = false };
+        head.Children.Add(Section(title, first: true));
+        var tally = new TextBlock { Text = count == 0 ? "Changes nothing" : $"Changes {count} of {facts.Count}", Style = Ui.Res<Style>("Caption"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
+        DockPanel.SetDock(tally, Dock.Right);
+        head.Children.Add(tally);
         var box = new Tile
         {
-            Style = Ui.Res<Style>("Inset"), Padding = new Thickness(12, 10, 12, 5), Margin = new Thickness(0, 15, 0, 0),
-            Child = new StackPanel { Children = { Section(title, first: true), grid } },
+            Style = Ui.Res<Style>("Inset"), Padding = new Thickness(12, 10, 12, 4), Margin = new Thickness(0, 14, 0, 0),
+            Child = new StackPanel { Children = { head, grid } },
         };
-        box.Background = Ui.Res<Brush>("SurfaceAlt");
         return box;
     }
+
+    private const double FactLabelWidth = 86;
 
     public static Tile Preview(UIElement content, double height)
     {

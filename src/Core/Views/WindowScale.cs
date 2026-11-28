@@ -6,7 +6,7 @@ namespace Core.Views;
 
 internal static class WindowScale
 {
-    public const double Fill = 0.5, HairlineBand = 0.05;
+    public const double Fill = 0.5, HairlineBand = 0.05, Base = 0.85;
     public const string Key = "WindowScaleTransform";
 
     public static readonly ScaleTransform Transform = new(1, 1);
@@ -15,11 +15,13 @@ internal static class WindowScale
 
     public static event Action? Changed;
 
+    public static double Factor { get; set; } = Base;
+
     internal static double For(double width, double height)
     {
-        if (!(width > 0) || !(height > 0)) return 1;
+        if (!(width > 0) || !(height > 0)) return Factor;
         double most = Math.Max(1, Math.Min(width / MainWindow.MinWindowWidth, height / MainWindow.MinWindowHeight));
-        return Math.Round(Math.Clamp(Fill * width / Ui.PageWidth, 1, most), 4);
+        return Math.Round(Math.Clamp(Fill * width / Ui.PageWidth, 1, most) * Factor, 4);
     }
 
     public static void Set(double scale)

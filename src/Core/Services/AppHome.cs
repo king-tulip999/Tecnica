@@ -35,7 +35,9 @@ internal static class AppHome
     internal static string InstallFolderFor(string picked, string? name = null)
     {
         string folder = Path.TrimEndingDirectorySeparator(picked);
-        return IsOwnFolder(folder, name) ? folder : Path.Combine(folder, name ?? AppIdentity.Name);
+        return Path.GetPathRoot(picked) is { } root && Path.TrimEndingDirectorySeparator(root).Equals(folder, StringComparison.OrdinalIgnoreCase)
+            ? Path.Combine(picked, name ?? AppIdentity.Name)
+            : folder;
     }
 
     internal static bool IsOwnFolder(string? folder, string? name = null) =>
@@ -56,6 +58,42 @@ internal static class AppHome
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { startsWithWindows = false; }
         if (startsWithWindows) StartupManager.SetEnabled(true, target);
         return target;
+    }
+
+    public const string MovedFromArg = "--moved-from";
+
+    public static async Task OpenMoved(string target, string oldExe)
+    {
+        using (var moved = StartMoved(target))
+            if (moved is not null) await moved.WaitForExitAsync();
+        App.RelaunchAfterExit("", RemoveSteps(oldExe), target);
+    }
+
+    private static System.Diagnostics.Process? StartMoved(string target)
+    {
+        if (!External.Allowed("restart")) return null;
+        try
+        {
+            return System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target, $"{MovedFromArg} {Environment.ProcessId}")
+            {
+                UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(target)!,
+            });
+        }
+        catch (System.ComponentModel.Win32Exception) { return null; }
+    }
+
+    internal static void RemoveOld(string exe)
+    {
+        for (int tries = 0; tries < 10; tries++)
+        {
+            try
+            {
+                File.Delete(exe);
+                File.Delete(exe + ".old");
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(1000); }
+        }
     }
 
     internal static string[] RemoveSteps(string exe)

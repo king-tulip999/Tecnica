@@ -39,7 +39,14 @@ public partial class MainWindow : Window, IModalHost
     {
         _app = app;
         InitializeComponent();
-        Title = AppIdentity.Name;
+        Title = AppIdentity.DataName;
+        if (AppIdentity.DevBuild && !app.Demo)
+        {
+            var dev = Ui.Chip("Dev");
+            dev.Margin = new Thickness(10, 0, 0, 0);
+            dev.VerticalAlignment = VerticalAlignment.Center;
+            Brand.Children.Add(dev);
+        }
         Nav.Picked += OpenNavItem;
         Nav.GroupsMoved += MoveNavGroups;
         Nav.Searcher = Search;
@@ -276,7 +283,7 @@ public partial class MainWindow : Window, IModalHost
         double width = PageArea.ActualWidth;
         if (width <= 0) return;
         bool full = _current is not null && _pages.GetValueOrDefault(_current) is IFullWidthPage;
-        double frame = full ? width : Math.Min(Ui.PageWidth, width), offset = Math.Round((width - frame) / 2), body = offset + Ui.PageSide;
+        double frame = full ? width : Math.Min(Ui.PageWidth / WindowScale.Factor, width), offset = Math.Round((width - frame) / 2), body = offset + Ui.PageSide;
         if (Math.Abs(TitleLeft.Margin.Left - (BrandInset + offset)) > 0.1)
         {
             TitleLeft.Margin = new Thickness(BrandInset + offset, TitleLeft.Margin.Top, 0, 0);
@@ -893,11 +900,20 @@ public partial class MainWindow : Window, IModalHost
         _ = RequestQuitAsync();
     }
 
+    private Task FlushPagesAsync() => Task.WhenAll(_pages.Values.OfType<IFlushOnQuit>().Select(page => page.FlushAsync()));
+
     internal async Task RequestQuitAsync()
     {
         if (_quitAsked) return;
         bool fansActive = !_app.Demo && _app.FanControlAvailable && _app.Config.Fans.Enabled;
-        if (!fansActive) { App.Quit(); return; }
+        if (!fansActive)
+        {
+            _quitAsked = true;
+            try { await FlushPagesAsync(); }
+            finally { _quitAsked = false; }
+            App.Quit();
+            return;
+        }
         _quitAsked = true;
         try
         {
@@ -913,7 +929,7 @@ public partial class MainWindow : Window, IModalHost
                 _app.Notify("Couldn't keep fan control running", $"The background helper didn't start, so {AppIdentity.Name} stays open. Quit again and pick Give fans back to close it.", NoticeKind.Error, important: true);
                 return;
             }
-            if (choice != 0) App.Quit();
+            if (choice != 0) { await FlushPagesAsync(); App.Quit(); }
         }
         finally { _quitAsked = false; }
     }
@@ -987,9 +1003,12 @@ public partial class MainWindow : Window, IModalHost
         FitToScale();
     }
 
+    internal void RefitScale() => FitScale();
+
     private void FitScale()
     {
-        if (ScreenshotRunner.DrawsAt96 || ActualWidth <= 0) return;
+        if (ScreenshotRunner.DrawsAt96) { WindowScale.Set(WindowScale.Factor); return; }
+        if (ActualWidth <= 0) return;
         WindowScale.Set(WindowScale.For(ActualWidth - Root.Margin.Left - Root.Margin.Right, ActualHeight - Root.Margin.Top - Root.Margin.Bottom));
     }
 
@@ -1021,7 +1040,7 @@ public partial class MainWindow : Window, IModalHost
 
     private void FitTextToDpi(double scale)
     {
-        bool scaled = scale > 1.01 && !ScreenshotRunner.DrawsAt96;
+        bool scaled = Math.Abs(scale - 1) > 0.01 && !ScreenshotRunner.DrawsAt96;
         TextOptions.SetTextFormattingMode(this, scaled ? TextFormattingMode.Ideal : TextFormattingMode.Display);
         TextOptions.SetTextRenderingMode(this, scaled ? TextRenderingMode.Grayscale : TextRenderingMode.ClearType);
         TextOptions.SetTextHintingMode(this, WindowScale.Current > 1 && !ScreenshotRunner.DrawsAt96 ? TextHintingMode.Fixed : TextHintingMode.Auto);

@@ -133,22 +133,26 @@ internal sealed class FansPage : UserControl, IPage, IScreenshotStates, ICancelE
         var titles = new StackPanel();
         titles.Children.Add(Ui.PageTitle("Fan Control"));
         header.Children.Add(titles);
-        var masterSwitch = Ui.PageSwitch("Control fans", _master,
+        var masterSwitch = _masterRow = Ui.PageSwitch("Control fans", _master,
             "On: the fans below follow the active preset. Off: every fan is left to the BIOS / graphics driver. Turning fan control off, turning the Fan Control plugin off, or quitting Tecnica always hands every fan back.");
         Ui.Anchor(masterSwitch, "fans.master");
-        header.Children.Add(masterSwitch);
+        masterSwitch.Margin = new Thickness(13, 0, 0, 0);
         _body.Children.Add(header);
         _tabs = Ui.PageTabs(new[] { "Fans", "Curves" }, 0, SwitchTab, "fantabs");
         _fanTools.HorizontalAlignment = HorizontalAlignment.Right;
         _fanTools.VerticalAlignment = VerticalAlignment.Center;
         _fanTools.Margin = new Thickness(13, 0, 0, 0);
 
-        var emergencyTitle = Ui.Text("Emergency temperature", "H3");
-        emergencyTitle.Margin = new Thickness(0, 0, 0, 6);
-        Ui.AddInfo(emergencyTitle, "At this temperature every controlled fan runs at 100% until it's 5 °C cooler. Watches the CPU, the GPU and every curve's sensor.");
-        var emergencySlider = Ui.SliderWithValue(70, 105, _app.Config.Fans.EmergencyTempC, "{0:0} °C", v => { _app.Config.Fans.EmergencyTempC = (int)v; _app.FanSettingsChanged(); }, 208);
+        var emergencyTitle = Ui.IconText("I.Alert", new TextBlock { Text = "Emergency temperature", FontWeight = FontWeights.SemiBold, FontSize = 13 }, "WarnDeep");
+        emergencyTitle.Margin = new Thickness(0, 0, 0, 4);
+        emergencyTitle.ToolTip = "Watches the CPU, the GPU and every curve's sensor.";
+        var emergencyNote = new TextBlock { Text = "Every controlled fan runs at 100% until it's 5 °C cooler.", Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+        var emergencySlider = Ui.SliderWithValue(70, 105, _app.Config.Fans.EmergencyTempC, "{0:0} °C", v => { _app.Config.Fans.EmergencyTempC = (int)v; _app.FanSettingsChanged(); }, 182);
         System.Windows.Automation.AutomationProperties.SetName(emergencySlider, "Emergency temperature");
-        var emergencyRow = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 19, 0, 0), Children = { emergencyTitle, emergencySlider } };
+        var emergencyStripe = new Border { Width = 3, HorizontalAlignment = HorizontalAlignment.Left };
+        emergencyStripe.SetResourceReference(Border.BackgroundProperty, "Warn");
+        var emergencyBox = new Tile { Style = Ui.Res<Style>("Inset"), Padding = new Thickness(13, 10, 11, 11), Child = new StackPanel { Children = { emergencyTitle, emergencyNote, emergencySlider } } };
+        var emergencyRow = new Grid { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 19, 0, 0), ClipToBounds = true, Children = { emergencyBox, emergencyStripe } };
         Ui.Anchor(emergencyRow, "fans.failsafe");
 
         var presetLine = Hairline.Rule(new Border { Margin = new Thickness(19, 10, 19, 10) }, Orientation.Vertical);
@@ -165,10 +169,13 @@ internal sealed class FansPage : UserControl, IPage, IScreenshotStates, ICancelE
         barRow.Children.Add(presetLine);
         Grid.SetColumn(_presetBar, 2);
         barRow.Children.Add(_presetBar);
-        Grid.SetColumn(_fanTools, 3);
-        barRow.Children.Add(_fanTools);
+        var barTools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Children = { masterSwitch, _fanTools } };
+        Grid.SetColumn(barTools, 3);
+        barRow.Children.Add(barTools);
         var topBar = Ui.TabBar(_tabs, barRow);
 
+        ShowOffState();
+        _body.Children.Add(OffNotice);
         _body.Children.Add(topBar);
         _body.Children.Add(_banners);
         _body.Children.Add(_fansView);
@@ -276,15 +283,22 @@ internal sealed class FansPage : UserControl, IPage, IScreenshotStates, ICancelE
             _banners.Children.Add(Banner("I.Info", "ApricotSoft", "Motherboard fans may be missing",
                 "Reading CPU temperatures and motherboard fan headers needs the free PawnIO driver. Install it from Settings → Hardware access, then restart Tecnica.",
                 ("Hardware access", () => _window.GoTo("settings", "settings.access"))));
-        if (!Fans.Enabled)
-        {
-            var off = Banner("I.Info", "AccentSoft", "Fan control is off",
-                "Your fans are under BIOS / graphics driver control. You can still name fans, calibrate them and tune curves first.",
-                ("Turn on fan control", () => _app.SetFanControlEnabled(true)));
-            if (off.Child is Grid offGrid && offGrid.Children.OfType<Button>().FirstOrDefault() is { } turnOn) turnOn.Style = Ui.Res<Style>("PrimaryButton");
-            _banners.Children.Add(off);
-        }
+        ShowOffState();
     }
+
+    private StackPanel? _masterRow;
+
+    private void ShowOffState()
+    {
+        OffNotice.Visibility = Fans.Enabled ? Visibility.Collapsed : Visibility.Visible;
+        if (_masterRow is not null) _masterRow.Visibility = Fans.Enabled ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private Tile? _offNotice;
+
+    private Tile OffNotice => _offNotice ??= Ui.OffBanner("Fan control is off",
+        "Your fans are under BIOS / graphics driver control. You can still name fans, calibrate them and tune curves first.",
+        "Turn on fan control", () => _app.SetFanControlEnabled(true));
 
     private static Border Banner(string icon, string soft, string title, string text, (string Label, Action Run)? action = null)
     {
@@ -932,7 +946,7 @@ internal sealed class FansPage : UserControl, IPage, IScreenshotStates, ICancelE
     private StackPanel Limits(FanInfo fan, FanHardware hw)
     {
         var more = new StackPanel { Width = 330 };
-        more.Children.Add(new TextBlock { Text = "Limits", Style = Ui.Res<Style>("Eyebrow"), Margin = new Thickness(0, 0, 0, 4) });
+        more.Children.Add(new TextBlock { Text = "Speed limits", Style = Ui.Res<Style>("Eyebrow"), Margin = new Thickness(0, 0, 0, 4) });
         Slider minimumSlider = null!;
         var minimum = Ui.SliderWithValue(0, 100, Math.Max(hw.MinPercent, FanController.Lowest(hw)), "{0:0}%", v =>
         {
@@ -948,10 +962,19 @@ internal sealed class FansPage : UserControl, IPage, IScreenshotStates, ICancelE
         ExplainMinimum();
         more.Children.Add(minimumRow);
         more.Children.Add(Row("Maximum", Ui.SliderWithValue(20, 100, hw.MaxPercent, "{0:0}%", v => { hw.MaxPercent = (int)v; _app.FanSettingsChanged(); }, LimitSlider)));
-        var start = Row("Start", Ui.SliderWithValue(0, 100, FanController.StartAt(hw), "{0:0}%", v => { hw.StartPercent = (int)v; _app.FanSettingsChanged(); }, LimitSlider));
+        var start = Row("Start boost", Ui.SliderWithValue(0, 100, FanController.StartAt(hw), "{0:0}%", v => { hw.StartPercent = (int)v; _app.FanSettingsChanged(); }, LimitSlider));
         start.ToolTip = "Speed for the first few seconds when the fan starts (from stopped, or when Tecnica takes over), so it gets turning. 0% = no boost";
         more.Children.Add(start);
-        var pump = ToggleCards.FromBox(new CheckBox { Content = "This is a pump", IsChecked = hw.IsPump, Margin = new Thickness(0, 8, 0, 0) }, "Kept at 60% or more.");
+        var stepUp = Row("Ramp up", Ui.SliderWithValue(0, 50, hw.StepUpPerSecond, RateText, v => { hw.StepUpPerSecond = (int)v; _app.FanSettingsChanged(); }, LimitSlider));
+        stepUp.ToolTip = "The fastest this fan may speed up, in percent per second. The curve has its own limit; when both are set, the slower one wins";
+        var stepDown = Row("Ramp down", Ui.SliderWithValue(0, 50, hw.StepDownPerSecond, RateText, v => { hw.StepDownPerSecond = (int)v; _app.FanSettingsChanged(); }, LimitSlider));
+        stepDown.ToolTip = "The fastest this fan may slow down, in percent per second. The curve has its own limit; when both are set, the slower one wins";
+        more.Children.Add(new TextBlock { Text = "Ramp rate limit", Style = Ui.Res<Style>("Eyebrow"), Margin = new Thickness(0, 12, 0, 4) });
+        more.Children.Add(stepUp);
+        more.Children.Add(stepDown);
+        more.Children.Add(new TextBlock { Text = "The curve has its own ramp limits too; the slower one wins.", Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 2) });
+        more.Children.Add(new TextBlock { Text = "Pump and fan stop", Style = Ui.Res<Style>("Eyebrow"), Margin = new Thickness(0, 12, 0, 0) });
+        var pump = ToggleCards.FromBox(new CheckBox { Content = "This is a pump", IsChecked = hw.IsPump, Margin = new Thickness(0, 6, 0, 0) }, "Kept at 60% or more.");
         pump.Click += (_, _) =>
         {
             hw.IsPump = pump.IsChecked == true;
@@ -982,15 +1005,13 @@ internal sealed class FansPage : UserControl, IPage, IScreenshotStates, ICancelE
             ExplainMinimum();
             _app.FanSettingsChanged();
         };
-        var stepUp = Row("Fastest rise", Ui.SliderWithValue(0, 50, hw.StepUpPerSecond, RateText, v => { hw.StepUpPerSecond = (int)v; _app.FanSettingsChanged(); }, LimitSlider));
-        stepUp.ToolTip = "How fast this fan may speed up. The curve has its own Fastest rise; when both are set, the slower one wins";
-        more.Children.Add(stepUp);
-        var stepDown = Row("Fastest drop", Ui.SliderWithValue(0, 50, hw.StepDownPerSecond, RateText, v => { hw.StepDownPerSecond = (int)v; _app.FanSettingsChanged(); }, LimitSlider));
-        stepDown.ToolTip = "How fast this fan may slow down. The curve has its own Fastest drop; when both are set, the slower one wins";
-        more.Children.Add(stepDown);
-        more.Children.Add(new TextBlock { Text = "The curve has its own limits too; the slower one wins.", Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 2) });
+        more.Children.Add(new TextBlock { Text = "Calibration", Style = Ui.Res<Style>("Eyebrow"), Margin = new Thickness(0, 10, 0, 2) });
+        var calState = hw.Calibration is { MinStablePercent: > 0 } cal ? $"Calibrated: keeps turning from {cal.MinStablePercent}%" : hw.Calibration is not null ? "Calibrated" : "Not calibrated yet";
+        var calStatus = Ui.IconText(hw.Calibration is null ? "I.Info" : "I.Check", new TextBlock { Text = calState, FontSize = 12, TextWrapping = TextWrapping.Wrap }, hw.Calibration is null ? "TextMuted" : "SageDeep");
+        calStatus.Margin = new Thickness(0, 2, 0, 0);
+        more.Children.Add(calStatus);
 
-        var calRow = new UniformGrid { Columns = 2, Margin = new Thickness(0, 10, 0, 2) };
+        var calRow = new UniformGrid { Columns = 2, Margin = new Thickness(0, 8, 0, 2) };
         var calibrate = Ui.LabeledButton("I.Target", hw.Calibration is null ? "Calibrate" : "Recalibrate", () => _ = CalibrateAsync(fan));
         calibrate.Margin = new Thickness(0, 0, Ui.ButtonGap / 2, 0);
         calRow.Children.Add(calibrate);
@@ -1003,7 +1024,7 @@ internal sealed class FansPage : UserControl, IPage, IScreenshotStates, ICancelE
         return more;
     }
 
-    private static string RateText(double v) => v <= 0 ? "at once" : $"{v:0}%/s";
+    private static string RateText(double v) => v <= 0 ? "No limit" : $"{v:0}%/s";
 
     private void UpdateCurvePreview(string controlId, CurvePreview preview, HardwareCatalog? catalog)
     {
@@ -1293,8 +1314,8 @@ internal sealed class FansPage : UserControl, IPage, IScreenshotStates, ICancelE
             stack.Children.Add(new TextBlock { Text = "Drag points to move them · double-click to add one · right-click to remove", Style = Ui.Res<Style>("Caption"), Margin = new Thickness(0, 5, 0, 0) });
             var tune = new SettingsFlow { Margin = new Thickness(0, 5, 0, 0) };
             tune.Children.Add(Ui.SettingRow("Ignore changes under", null, Ui.SliderWithValue(0, 10, curve.HysteresisC, "{0:0} °C", v => { curve.HysteresisC = (int)v; _app.FanSettingsChanged(); }, TuneSlider), more: "Temperature changes smaller than this don't move the fans, so they don't hunt up and down."));
-            tune.Children.Add(Ui.SettingRow("Fastest rise", null, Ui.SliderWithValue(0, 50, curve.StepUpPerSecond, RateText, v => { curve.StepUpPerSecond = (int)v; _app.FanSettingsChanged(); }, TuneSlider), more: "Each fan has its own Fastest rise too; when both are set, the slower one wins."));
-            tune.Children.Add(Ui.SettingRow("Fastest drop", null, Ui.SliderWithValue(0, 50, curve.StepDownPerSecond, RateText, v => { curve.StepDownPerSecond = (int)v; _app.FanSettingsChanged(); }, TuneSlider), more: "Each fan has its own Fastest drop too; when both are set, the slower one wins."));
+            tune.Children.Add(Ui.SettingRow("Ramp up limit", null, Ui.SliderWithValue(0, 50, curve.StepUpPerSecond, RateText, v => { curve.StepUpPerSecond = (int)v; _app.FanSettingsChanged(); }, TuneSlider), more: "The fastest the output may rise, in percent per second. Each fan has its own limit too; when both are set, the slower one wins."));
+            tune.Children.Add(Ui.SettingRow("Ramp down limit", null, Ui.SliderWithValue(0, 50, curve.StepDownPerSecond, RateText, v => { curve.StepDownPerSecond = (int)v; _app.FanSettingsChanged(); }, TuneSlider), more: "The fastest the output may fall, in percent per second. Each fan has its own limit too; when both are set, the slower one wins."));
             stack.Children.Add(tune);
         }
         else if (curve.Type == FanCurveType.Flat)
@@ -1527,6 +1548,16 @@ internal sealed class FansPage : UserControl, IPage, IScreenshotStates, ICancelE
             _window.CloseModal(false);
             return Task.CompletedTask;
         });
+        yield return ("control-off", () => ShowControl(false));
+        yield return ("control-on", () => ShowControl(true));
+    }
+
+    private Task ShowControl(bool on)
+    {
+        Fans.Enabled = on;
+        _master.IsChecked = on;
+        BuildBanners();
+        return Task.CompletedTask;
     }
 }
 

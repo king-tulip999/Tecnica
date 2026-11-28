@@ -10,20 +10,22 @@ namespace Core.Overlay;
 
 internal enum TextAlign { Left, Center, Right }
 
+internal readonly record struct TextFace(string? System, int Stretch = 5);
+
 internal sealed class SharpText : IDisposable
 {
-    private readonly record struct Run(string Text, float Size, int Weight, Color Color, RectangleF Box, TextAlign Align, bool Crisp);
+    private readonly record struct Run(string Text, float Size, int Weight, Color Color, RectangleF Box, TextAlign Align, bool Crisp, TextFace Face);
 
-    private readonly record struct LayoutKey(string Text, float Size, int Weight, TextAlign Align, float Width, float Height);
+    private readonly record struct LayoutKey(string Text, float Size, int Weight, TextAlign Align, float Width, float Height, TextFace Face);
 
     private static ID2D1Factory? _d2d;
     private static IDWriteFactory? _dwrite;
     private static IDWriteRenderingParams? _rendering, _crisp;
     private static IDWriteFontCollection? _fonts;
     private static bool _failed;
-    private static readonly Dictionary<(float, int, TextAlign), IDWriteTextFormat> Formats = new();
-    private static readonly Dictionary<(string, float, int), float> Widths = new();
-    private static readonly Dictionary<(string, float, int), InkBox> Inks = new();
+    private static readonly Dictionary<(float, int, TextAlign, TextFace), IDWriteTextFormat> Formats = new();
+    private static readonly Dictionary<(string, float, int, TextFace), float> Widths = new();
+    private static readonly Dictionary<(string, float, int, TextFace), InkBox> Inks = new();
 
     public readonly record struct InkBox(float Left, float Right, float Top, float Bottom, float Baseline);
 
@@ -61,11 +63,34 @@ internal sealed class SharpText : IDisposable
         }
     }
 
-    private static IDWriteTextFormat Format(float size, int weight, TextAlign align)
+    private static IDWriteTypography? _tabular;
+
+    private static void Tabular(IDWriteTextLayout layout, string text)
     {
-        var key = (MathF.Round(size * 4) / 4, weight, align);
+        if (!HasDigit(text)) return;
+        if (_tabular is null)
+        {
+            _tabular = _dwrite!.CreateTypography();
+            _tabular.AddFontFeature(new FontFeature { NameTag = FontFeatureTag.TabularFigures, Parameter = 1 });
+        }
+        layout.SetTypography(_tabular, new TextRange(0, (uint)text.Length));
+    }
+
+    private static bool HasDigit(string text)
+    {
+        foreach (char c in text)
+            if (c is >= '0' and <= '9') return true;
+        return false;
+    }
+
+    private static IDWriteTextFormat Format(float size, int weight, TextAlign align, TextFace face)
+    {
+        var key = (MathF.Round(size * 4) / 4, weight, align, face);
         if (Formats.TryGetValue(key, out var f)) return f;
-        f = _fonts is null
+        var stretch = face.Stretch is >= 1 and <= 9 ? (FontStretch)face.Stretch : FontStretch.Normal;
+        f = face.System is { Length: > 0 } system
+            ? _dwrite!.CreateTextFormat(system, (FontWeight)weight, Vortice.DirectWrite.FontStyle.Normal, stretch, key.Item1)
+            : _fonts is null
             ? _dwrite!.CreateTextFormat("Segoe UI", (FontWeight)weight, Vortice.DirectWrite.FontStyle.Normal, FontStretch.Normal, key.Item1)
             : _dwrite!.CreateTextFormat(OverlayFonts.Family, _fonts, (FontWeight)weight, Vortice.DirectWrite.FontStyle.Normal, FontStretch.Normal, key.Item1, "en-us");
         f.WordWrapping = WordWrapping.NoWrap;
@@ -74,24 +99,26 @@ internal sealed class SharpText : IDisposable
         return Formats[key] = f;
     }
 
-    public static float Measure(string text, float size, int weight)
+    public static float Measure(string text, float size, int weight, TextFace face = default)
     {
         if (text.Length == 0 || !Factories()) return -1;
-        var key = (text, size, weight);
+        var key = (text, size, weight, face);
         if (Widths.TryGetValue(key, out var w)) return w;
         if (Widths.Count >= 4096) Widths.Clear();
-        using var layout = _dwrite!.CreateTextLayout(text, Format(size, weight, TextAlign.Left), float.MaxValue, float.MaxValue);
+        using var layout = _dwrite!.CreateTextLayout(text, Format(size, weight, TextAlign.Left, face), float.MaxValue, float.MaxValue);
+        Tabular(layout, text);
         return Widths[key] = layout.Metrics.WidthIncludingTrailingWhitespace;
     }
 
-    public static InkBox? Ink(string text, float size, int weight)
+    public static InkBox? Ink(string text, float size, int weight, TextFace face = default)
     {
         if (text.Length == 0 || !Factories()) return null;
-        var key = (text, MathF.Round(size * 4) / 4, weight);
+        var key = (text, MathF.Round(size * 4) / 4, weight, face);
         if (Inks.TryGetValue(key, out var known)) return known;
         if (Inks.Count >= 512) Inks.Clear();
         const float Room = 4096;
-        using var layout = _dwrite!.CreateTextLayout(text, Format(key.Item2, weight, TextAlign.Left), Room, Room);
+        using var layout = _dwrite!.CreateTextLayout(text, Format(key.Item2, weight, TextAlign.Left, face), Room, Room);
+        Tabular(layout, text);
         var over = layout.OverhangMetrics;
         var lines = new LineMetrics[1];
         layout.GetLineMetrics(lines, out _);
@@ -102,9 +129,9 @@ internal sealed class SharpText : IDisposable
 
     public const int Regular = 400, Semibold = 600, Bold = 700;
 
-    public void Add(string text, float size, int weight, Color color, RectangleF box, TextAlign align, bool crisp = false)
+    public void Add(string text, float size, int weight, Color color, RectangleF box, TextAlign align, bool crisp = false, TextFace face = default)
     {
-        if (text.Length > 0 && color.A > 0 && box.Width > 0) _runs.Add(new Run(text, size, weight, color, box, align, crisp));
+        if (text.Length > 0 && color.A > 0 && box.Width > 0) _runs.Add(new Run(text, size, weight, color, box, align, crisp, face));
     }
 
     public bool Render(IntPtr dc, Size size)
@@ -164,13 +191,14 @@ internal sealed class SharpText : IDisposable
 
     private IDWriteTextLayout Layout(in Run r, float width, float height)
     {
-        var key = new LayoutKey(r.Text, MathF.Round(r.Size * 4) / 4, r.Weight, r.Align, width, height);
+        var key = new LayoutKey(r.Text, MathF.Round(r.Size * 4) / 4, r.Weight, r.Align, width, height, r.Face);
         if (_layouts.TryGetValue(key, out var known))
         {
             if (known.Frame != _frame) _layouts[key] = (known.Layout, _frame);
             return known.Layout;
         }
-        var layout = _dwrite!.CreateTextLayout(r.Text, Format(r.Size, r.Weight, r.Align), width, height);
+        var layout = _dwrite!.CreateTextLayout(r.Text, Format(r.Size, r.Weight, r.Align, r.Face), width, height);
+        Tabular(layout, r.Text);
         _layouts[key] = (layout, _frame);
         return layout;
     }

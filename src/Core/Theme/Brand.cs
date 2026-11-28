@@ -8,7 +8,7 @@ namespace Core.Theme;
 internal static class Brand
 {
     public static string Name => AppIdentity.Name;
-    public static string Wordmark => AppIdentity.Pick("TECNICA", "VELOCITA", "LIVREA");
+    public static string Wordmark => AppIdentity.Pick("TECNICA", "VELOCITA", "CROMATICA");
     public const string TrayKey = "Brand";
 
     private const double Grid = 24;
@@ -25,9 +25,9 @@ internal static class Brand
 
     public const string VelocitaAccent = "M10.66,8.11 11.76,9.3 14.53,12.77 15.93,14.19 16.92,14.87 17.41,15.09 17.91,15.23 18.39,15.27 18.85,15.22 19.31,15.05 19.77,14.74 20.2,14.28 20.56,13.64 20.81,12.86 20.89,12 20.81,11.14 20.56,10.36 20.2,9.72 19.77,9.26 19.31,8.95 18.85,8.78 18.39,8.73 17.91,8.77 17.41,8.91 16.42,9.44 15.93,9.81 14.95,10.75 13.08,8.38 14.06,7.46 15.43,6.53 16.29,6.13 17.24,5.84 18.28,5.73 19.39,5.83 20.51,6.2 20.83,6.36 21.85,7.09 22.72,8.09 23.37,9.3 23.77,10.68 23.89,12.15 23.77,13.32 23.37,14.7 22.72,15.91 21.85,16.91 21.58,17.14 20.83,17.64 19.72,18.09 18.28,18.27 17.24,18.16 16.29,17.87 15.6,17.56 14.79,17.08 14.06,16.54 13.34,15.89 12.24,14.7 9.47,11.23 8.07,9.81 7.08,9.13 6.59,8.91 6.09,8.77 5.61,8.73 5.15,8.78 4.69,8.95 4.23,9.26 3.8,9.72 3.44,10.36 3.19,11.14 3.11,12 3.19,12.86 3.44,13.64 3.8,14.28 4.23,14.74 4.69,15.05 5.15,15.22 5.61,15.27 6.09,15.23 6.59,15.09 7.58,14.56 8.07,14.19 9.05,13.25 10.92,15.62 9.94,16.54 8.57,17.47 7.5,17.95 6.5,18.2 5.41,18.27 4.28,18.09 3.17,17.64 2.15,16.91 1.28,15.91 0.63,14.7 0.23,13.32 0.11,11.85 0.23,10.68 0.63,9.3 1.28,8.09 2.15,7.09 3.17,6.36 4.28,5.91 5.41,5.73 6.5,5.8 7.5,6.05 8.57,6.53 9.34,7.01Z";
 
-    public const string LivreaInk = "M7,20 13,4 17,4 11,20Z";
+    public const string CromaticaInk = "M7,20 13,4 17,4 11,20Z";
 
-    public const string LivreaAccent = "M1,20 7,4 11,4 5,20ZM13,20 19,4 23,4 17,20Z";
+    public const string CromaticaAccent = "M1,20 7,4 11,4 5,20ZM13,20 19,4 23,4 17,20Z";
 
     private static readonly int[] CrispSizes = { 16, 20, 24, 32 };
 
@@ -62,9 +62,9 @@ internal static class Brand
 
     private static Geometry? _ink, _accent;
 
-    public static Geometry InkShape => _ink ??= Parse(AppIdentity.Pick(TecnicaInk, VelocitaInk, LivreaInk));
+    public static Geometry InkShape => _ink ??= Parse(AppIdentity.Pick(TecnicaInk, VelocitaInk, CromaticaInk));
 
-    public static Geometry AccentShape => _accent ??= Parse(AppIdentity.Pick(TecnicaAccent, VelocitaAccent, LivreaAccent));
+    public static Geometry AccentShape => _accent ??= Parse(AppIdentity.Pick(TecnicaAccent, VelocitaAccent, CromaticaAccent));
 
     public static Geometry Parse(string data)
     {
@@ -82,6 +82,38 @@ internal static class Brand
     {
         if (Mark((int)Math.Ceiling(tile.Width * pixelsPerDip), ink, accent) is { } art)
             dc.DrawImage(art, tile);
+    }
+
+    private static Rect? _inkBounds;
+
+    public static Rect InkBounds => _inkBounds ??= FindInkBounds();
+
+    private static Rect FindInkBounds()
+    {
+        int size = MarkSizes[^1];
+        try
+        {
+            var source = new FormatConvertedBitmap(new BitmapImage(new Uri($"pack://application:,,,/Core;component/Assets/Marks/{Name}-{size}.png")), PixelFormats.Bgra32, null, 0);
+            int width = source.PixelWidth, height = source.PixelHeight, stride = width * 4;
+            var px = new byte[stride * height];
+            source.CopyPixels(px, stride, 0);
+            int left = width, top = height, right = -1, bottom = -1;
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                {
+                    if (px[y * stride + x * 4 + 3] < 64) continue;
+                    left = Math.Min(left, x);
+                    right = Math.Max(right, x);
+                    top = Math.Min(top, y);
+                    bottom = Math.Max(bottom, y);
+                }
+            if (right < 0) return new Rect(0, 0, 1, 1);
+            return new Rect((double)left / width, (double)top / height, (double)(right - left + 1) / width, (double)(bottom - top + 1) / height);
+        }
+        catch (IOException)
+        {
+            return new Rect(0, 0, 1, 1);
+        }
     }
 
     internal static BitmapSource? Mark(int devicePixels, Color ink, Color accent)

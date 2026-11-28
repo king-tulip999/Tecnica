@@ -9,7 +9,7 @@ namespace Core;
 internal static class Program
 {
     internal const string ExtractVariable = "DOTNET_BUNDLE_EXTRACT_BASE_DIR";
-    internal static string RuntimePrefix => AppIdentity.DataName + "-runtime";
+    internal static string RuntimePrefix => AppIdentity.ReleaseDataName + "-runtime";
 
     private static readonly string[] BackgroundArgs = { "--minimized", "--updated", "--update-failed", "--fan-service", "--stay-in-tray" };
 
@@ -18,9 +18,9 @@ internal static class Program
     public static void Run(AppKind kind, string[] args)
     {
         AppIdentity.Use(kind);
-        if (kind == AppKind.Livrea && args.Length == 4 && args[0] == "--pack-models")
+        if (kind == AppKind.Cromatica && args.Length == 4 && args[0] == "--pack-models")
             Environment.Exit(LiveryShop.CarModels.PackFolder(args[1], args[2], WriterFor(args[3])));
-        if (kind == AppKind.Livrea && args.Length == 3 && args[0] == "--pack-room")
+        if (kind == AppKind.Cromatica && args.Length == 3 && args[0] == "--pack-room")
             Environment.Exit(LiveryShop.CarModels.PackRoom(args[1], args[2], Console.Out));
         if (StartedProtected(args)) return;
         if (kind == AppKind.Velocita && SimRacing.Hud.Vr.OpenXrLayer.RunMachineStep(args) is int code) Environment.Exit(code);

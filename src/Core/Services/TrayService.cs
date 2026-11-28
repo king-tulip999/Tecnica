@@ -20,6 +20,7 @@ internal sealed class TrayService : IDisposable
     public TrayService(AppServices app, bool showIcon = true)
     {
         _app = app;
+        LoadMenuAccessibility();
         _image = LoadIcon();
         _icon = new NotifyIcon
         {
@@ -142,6 +143,12 @@ internal sealed class TrayService : IDisposable
             if (words[i].Length > 1 && words[i].Skip(1).All(c => !char.IsUpper(c)))
                 words[i] = char.ToLowerInvariant(words[i][0]) + words[i][1..];
         return string.Join(' ', words);
+    }
+
+    private static void LoadMenuAccessibility()
+    {
+        try { System.Reflection.Assembly.Load("Accessibility"); }
+        catch (Exception ex) when (ex is System.IO.FileNotFoundException or System.IO.FileLoadException or BadImageFormatException) { }
     }
 
     private void Rebuild()

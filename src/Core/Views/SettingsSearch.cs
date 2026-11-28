@@ -32,12 +32,12 @@ internal static class SettingsIndex
 
     private static readonly HashSet<string> VelocitaOnly = new(StringComparer.Ordinal) { "settings.grr", "settings.simtools", "settings.overlaypage", "settings.statspage", "settings.storage" };
 
-    private static readonly HashSet<string> LivreaOnly = new(StringComparer.Ordinal) { "settings.models" };
+    private static readonly HashSet<string> CromaticaOnly = new(StringComparer.Ordinal) { "settings.models" };
 
     public static IReadOnlyList<SearchEntry> All => _forApp ??= Entries.Where(e => e.Anchor is null || Fits(e.Anchor)).ToArray();
 
     private static bool Fits(string anchor) =>
-        (AppIdentity.IsVelocita || !VelocitaOnly.Contains(anchor)) && (AppIdentity.IsTecnica || !TecnicaOnly.Contains(anchor)) && (AppIdentity.IsLivrea || !LivreaOnly.Contains(anchor));
+        (AppIdentity.IsVelocita || !VelocitaOnly.Contains(anchor)) && (AppIdentity.IsTecnica || !TecnicaOnly.Contains(anchor)) && (AppIdentity.IsCromatica || !CromaticaOnly.Contains(anchor));
 
     private static SearchEntry[]? _forApp;
 
@@ -76,7 +76,7 @@ internal static class SettingsIndex
         new("iRacing Overlay", "In-game widgets from iRacing's live telemetry: Relative, Standings, fuel, delta, alerts and more.", "iRacing Overlay", "hud", "simracing.hud.panel", "hud race hud overlay relative standings leaderboard fuel strategy out lap delta lap timing flags telemetry iracing widgets widget keybind show hide"),
         new("iRacing Overlay layouts", "Layouts of widgets that switch by car or class; arrange them on screen.", "iRacing Overlay", "hud", Pages.RaceHudSection.LayoutsAnchor, "hud layout race qualifying practice endurance multiclass arrange move resize scale snap grid class car auto switch"),
         new("iRacing Overlay alerts", "Fuel, pit speed, traffic, flags, incidents and best-lap alerts in groups you can fold and arrange, with thresholds and cooldowns.", "iRacing Overlay", "hud", Pages.RaceHudSection.AlertsAnchor, "alerts notifications fuel low pit limiter speeding blue flag yellow incident limit personal best groups arrange"),
-        new("iRacing Overlay look", "Colors, background, corners and outline of the overlay; its keybinds.", "iRacing Overlay", "hud", Pages.RaceHudSection.SettingsAnchor, "hud look appearance colors colours theme custom palette background transparency opacity corners outline keybinds hotkeys hud settings"),
+        new("iRacing Overlay look", "Colors, font, background, corners and outline of the overlay; its keybinds.", "iRacing Overlay", "hud", Pages.RaceHudSection.SettingsAnchor, "hud look appearance colors colours theme custom palette font typeface text background transparency opacity corners outline keybinds hotkeys hud settings"),
         new("Fuel formulas", "How the overlay works out fuel per lap, laps to go, fuel to the flag, stops and the pit window, with the numbers now.", "iRacing Overlay", "hud", Pages.RaceHudSection.FuelAnchor, "fuel formula calculation per lap laps to go stops pit window estimate maths math"),
         new("FOV calculator", "Field of view for single or triple screens.", "Sim Racing Tools", "simracing", "simracing.fov", "fov triple angle curved bezel"),
         new("Compare FOV setups", "Overlay other screen setups on your rig: top-down view and numbers side by side; switch which one you're editing.", "Sim Racing Tools", "simracing", "simracing.compare", "compare triple 27 32 fov setups active edit"),
@@ -93,7 +93,7 @@ internal static class SettingsIndex
         new("Application settings", "Startup and window behavior in one place: start with Windows, start in background, close to tray, keep on top, notifications, quit.", "Settings", "settings", "settings.app", "application startup window behavior behavior"),
         new("Window behavior", "Close in background, keep on top, notifications, quit (Application settings).", "Settings", "settings", "settings.window", "tray minimize notifications toast close background quit"),
         new("Sensor update rate", "Fast, Balanced, Low or a custom interval: how often sensors are read for every page.", "Settings", "settings", "settings.sensorrate", "performance polling refresh interval rate hardware sensors fast balanced low custom ms cpu usage resource"),
-        new("Lighter drawing while gaming", "Draw the window without the graphics card and pause animations while a game fills the screen or iRacing is open.", "Settings", "settings", "settings.light", "performance game gaming full screen fullscreen racing lag slow stutter gpu software rendering animations iracing"),
+        new("Reduce rendering overhead while gaming", "Draw the window without the graphics card and pause animations while a game fills the screen or iRacing is open.", "Settings", "settings", "settings.light", "performance game gaming full screen fullscreen racing lag slow stutter gpu software rendering animations iracing"),
         new("Background usage", "Standard or Reduced: read sensors less often while the window is in the tray or minimized.", "Settings", "settings", "settings.background", "performance resource usage background reduced standard minimized tray battery cpu"),
         new("Performance settings", "Sensor update rate and background usage for the whole app.", "Settings", "settings", "settings.performance", "performance resource usage speed polling"),
         new("Diagnostics", "Rescan hardware, refresh sensors, open logs, export a report, copy system information.", "Settings", "settings", "settings.diagnostics", "troubleshoot troubleshooting debug problem help support diagnostic"),

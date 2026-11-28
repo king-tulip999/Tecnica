@@ -35,10 +35,22 @@ internal sealed class WindowProfilesPage : UserControl, IPage, IScreenshotStates
         Content = new ScrollViewer { Style = Ui.Res<Style>("PageScroll"), Content = Ui.PageFrame(_body), Focusable = false };
         var header = new Grid { Margin = Ui.HeaderMargin };
         header.Children.Add(Ui.PageTitle("Window placement"));
-        header.Children.Add(AutoApplySwitch());
+        AutoApplySwitch();
         _body.Children.Add(header);
+        _body.Children.Add(AutoOffNotice);
         _body.Children.Add(_split.Card);
+        UpdateAutoStatus();
     }
+
+    private Tile? _autoOffNotice;
+
+    private Tile AutoOffNotice => _autoOffNotice ??= Ui.OffBanner("Automatic placement is off",
+        "Programs open where they like. Placements apply only with Apply, their keybind or the tray.",
+        "Apply automatically", () => { S.AutoApply = true; UpdateAutoStatus(); _app.WindowProfiles.RaiseChanged(); });
+
+    private CheckBox? _autoToggle;
+
+    private StackPanel? _autoRow;
 
     private WindowProfileSettings S => _app.Config.WindowProfiles;
 
@@ -106,6 +118,7 @@ internal sealed class WindowProfilesPage : UserControl, IPage, IScreenshotStates
     private void Build()
     {
         S.Normalize();
+        UpdateAutoStatus();
         _screens = Screens();
         if (!Valid(_selected)) { _selected = null; _picked = false; }
         if (!_picked) _selected = FirstKey();
@@ -147,7 +160,8 @@ internal sealed class WindowProfilesPage : UserControl, IPage, IScreenshotStates
     {
         var list = _split.List;
         list.Children.Clear();
-        list.Children.Add(ListDetail.Heading("Your placements", first: true));
+        if (_autoRow is not null) list.Children.Add(_autoRow);
+        list.Children.Add(ListDetail.Heading("Your placements", first: !S.AutoApply));
         var groups = GroupsInOrder();
         var ungrouped = UngroupedInOrder();
         foreach (var group in groups)
@@ -273,13 +287,11 @@ internal sealed class WindowProfilesPage : UserControl, IPage, IScreenshotStates
         var actions = new List<FrameworkElement>();
         bool running = !isNew && Running(p);
         if (running) marks.Add(Ui.Chip("Running", "SageSoft", "SageDeep"));
-        if (!isNew)
-        {
-            actions.Add(Ui.LabeledButton("I.Trash", "Delete", () => _ = DeleteAsync(p), "DangerButton"));
-        }
+        else if (!isNew && p.ProcessName.Length > 0) marks.Add(Ui.Chip("Not running", "SurfaceAlt", "TextMuted"));
         var test = Ui.LabeledButton("I.Play", "Try it now", () => ShowError(error, editor.TryNow()), "GhostButton");
         test.ToolTip = "Move the program's window with these values now, without saving";
         actions.Add(test);
+        if (!isNew) actions.Add(ManageMenu("Manage this placement", () => _ = RenameAsync(p), () => _ = DeleteAsync(p)));
         if (!isNew)
         {
             var apply = Ui.LabeledButton("I.Zap", "Apply", () => _ = _app.WindowProfiles.ApplyAsync(p), "PrimaryButton");
@@ -288,7 +300,7 @@ internal sealed class WindowProfilesPage : UserControl, IPage, IScreenshotStates
         }
         stack.Children.Add(ListDetail.Head(isNew ? "New placement" : p.Name, isNew ? null : () => _ = RenameAsync(p), marks, actions));
         stack.Children.Add(ListDetail.Preview(editor.Preview, PreviewHeight));
-        if (!isNew) stack.Children.Add(ListDetail.Facts("What applying it does", Summary(p, editor.ScreensFor(p))));
+        if (!isNew) stack.Children.Add(ListDetail.Facts("Placement summary", Summary(p, editor.ScreensFor(p))));
         stack.Children.Add(ListDetail.Divider());
         stack.Children.Add(editor.Columns);
         var pending = new ListDetail.Pending(isNew ? "Not saved yet" : $"Unsaved changes to “{p.Name}”", isNew ? "Save placement" : "Save changes",
@@ -391,17 +403,21 @@ internal sealed class WindowProfilesPage : UserControl, IPage, IScreenshotStates
         var hotkey = new HotkeyBox { Width = 211, HorizontalAlignment = HorizontalAlignment.Left };
         hotkey.SetHotkey(g.Hotkey);
         hotkey.HotkeyChanged += hk => SetHotkey(hotkey, g, hk);
-        var apply = Ui.LabeledButton("I.Zap", "Apply all", () => _ = _app.WindowProfiles.ApplyGroupAsync(g), "PrimaryButton");
-        apply.ToolTip = "Move every program in the group that's running";
+        int running = members.Count(Running);
+        var apply = Ui.LabeledButton("I.Zap", "Apply group", () => _ = _app.WindowProfiles.ApplyGroupAsync(g), "PrimaryButton");
+        apply.ToolTip = running == 0 ? "None of its programs is running" : "Move the windows of every running program in the group";
         apply.IsEnabled = members.Count > 0;
-        stack.Children.Add(ListDetail.Head(g.Name, () => _ = RenameAsync(g), Array.Empty<FrameworkElement>(),
-            new FrameworkElement[] { Ui.LabeledButton("I.Trash", "Delete", () => _ = DeleteGroupAsync(g), "DangerButton"), apply }));
+        var marks = new List<FrameworkElement>();
+        if (members.Count > 0)
+            marks.Add(running > 0 ? Ui.Chip($"{running} of {members.Count} running", "SageSoft", "SageDeep") : Ui.Chip("Not running", "SurfaceAlt", "TextMuted"));
+        stack.Children.Add(ListDetail.Head(g.Name, () => _ = RenameAsync(g), marks,
+            new FrameworkElement[] { ManageMenu("Manage this group", () => _ = RenameAsync(g), () => _ = DeleteGroupAsync(g)), apply }));
         var map = new WindowMapView();
         map.SetScreens(_screens);
         map.SetWindows(members.Where(m => m.Width is not null && m.Height is not null)
             .Select(m => new MapWindow(m.Id, new Rect(m.X, m.Y, m.Width!.Value, m.Height!.Value), m.Label, false)).ToList());
         stack.Children.Add(ListDetail.Preview(map, PreviewHeight));
-        if (members.Count > 0) stack.Children.Add(ListDetail.Facts("In this group", members.Select(m => (m.Name, (m.Width is { } w && m.Height is { } h ? $"{w}×{h} · " : "") + Spot(Where(new Rect(m.X, m.Y, m.Width ?? 1, m.Height ?? 1), _screens))))));
+        if (members.Count > 0) stack.Children.Add(MemberTable(members));
         else
         {
             var note = ListDetail.Note("Empty: pick this group in a placement's Group setting.");
@@ -410,8 +426,87 @@ internal sealed class WindowProfilesPage : UserControl, IPage, IScreenshotStates
         }
         stack.Children.Add(ListDetail.Divider());
         stack.Children.Add(ListDetail.Section("Keybind", first: true));
-        stack.Children.Add(Ui.FieldRow("Move them all", hotkey, 100));
+        var keyRow = Ui.FieldRow("Move the whole group", hotkey, 150);
+        keyRow.ToolTip = "Moves the windows of every running program in the group, like Apply group";
+        stack.Children.Add(keyRow);
         return stack;
+    }
+
+    private Button ManageMenu(string tip, Action rename, Action delete)
+    {
+        var more = Ui.IconButton("I.More", tip, () => { });
+        more.Click += (_, _) =>
+        {
+            var menu = new ContextMenu { PlacementTarget = more, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            Ui.DropBelow(menu);
+            var renameItem = new MenuItem { Header = "Rename…" };
+            renameItem.Click += (_, _) => rename();
+            menu.Items.Add(renameItem);
+            menu.Items.Add(new Separator());
+            var deleteItem = new MenuItem { Header = "Delete…" };
+            deleteItem.SetResourceReference(Control.ForegroundProperty, "DangerDeep");
+            deleteItem.Click += (_, _) => delete();
+            menu.Items.Add(deleteItem);
+            menu.IsOpen = true;
+        };
+        return more;
+    }
+
+    private const double SizeColumn = 104, WhereColumn = 170, AppliesColumn = 130;
+
+    private FrameworkElement MemberTable(List<WindowProfile> members)
+    {
+        var table = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
+        table.Children.Add(ListDetail.Section("In this group", first: true));
+        table.Children.Add(MemberRow(null, "Placement", "Size", "Where", "Applies", header: true));
+        foreach (var m in members)
+        {
+            var member = m;
+            string size = m.Width is { } w && m.Height is { } h ? $"{w}×{h}" : "Program's own";
+            string where = Spot(Where(new Rect(m.X, m.Y, m.Width ?? 1, m.Height ?? 1), _screens));
+            string applies = !m.Auto ? "By hand" : !S.AutoApply ? "By hand (automatic off)" : "When it starts";
+            var row = MemberRow(Running(m), m.Name, size, where, applies, header: false);
+            var button = new Button { Style = Ui.Res<Style>("QuietButton"), Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(0), ToolTip = "Open this placement" };
+            button.Click += (_, _) => Pick(WindowProfileSettings.KeyOf(member));
+            table.Children.Add(button);
+        }
+        return table;
+    }
+
+    private static Grid MemberRow(bool? running, string name, string size, string where, string applies, bool header)
+    {
+        var grid = new Grid { MinHeight = header ? 22 : 30, Margin = new Thickness(header ? 0 : 0, 0, 0, 0) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SizeColumn) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(WhereColumn) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(AppliesColumn) });
+        if (running is { } on)
+        {
+            var dot = new System.Windows.Shapes.Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, ToolTip = on ? "Running" : "Not running" };
+            dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, on ? "Sage" : "LineStrong");
+            grid.Children.Add(dot);
+        }
+        string[] cells = { name, size, where, applies };
+        for (int i = 0; i < cells.Length; i++)
+        {
+            var text = TextFit.TipWhenTrimmed(new TextBlock { Text = cells[i], TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(i == 0 ? 4 : 0, 0, 10, 0) });
+            if (header) text.Style = Ui.Res<Style>("Caption");
+            else
+            {
+                text.FontSize = i == 0 ? 13 : 12.5;
+                text.FontWeight = i == 0 ? FontWeights.SemiBold : FontWeights.Normal;
+                text.SetResourceReference(TextBlock.ForegroundProperty, i == 0 ? "Heading" : "Text");
+                if (i == 0) TextCase.Verbatim(text);
+            }
+            Grid.SetColumn(text, i + 1);
+            grid.Children.Add(text);
+        }
+        var rule = Hairline.Rule(new Border { VerticalAlignment = VerticalAlignment.Bottom });
+        rule.SetResourceReference(Border.BackgroundProperty, "Line");
+        Grid.SetColumnSpan(rule, 5);
+        grid.Children.Add(rule);
+        return grid;
     }
 
     private StackPanel OpenDetail(OpenWindow w)
@@ -544,13 +639,32 @@ internal sealed class WindowProfilesPage : UserControl, IPage, IScreenshotStates
         new("Spotify.exe", "Spotify Premium", -2400, 200, 1400, 1000),
     };
 
-    private StackPanel AutoApplySwitch()
+    private void AutoApplySwitch()
     {
-        var toggle = Ui.Switch(S.AutoApply, v => { S.AutoApply = v; _app.WindowProfiles.RaiseChanged(); });
-        var row = Ui.PageSwitch("Apply automatically", toggle,
-            "On: each placement set to apply when its program starts does so. Off: placements apply only with Apply, their keybind or the tray.");
+        var toggle = _autoToggle = Ui.Switch(S.AutoApply, v => { S.AutoApply = v; UpdateAutoStatus(); _app.WindowProfiles.RaiseChanged(); });
+        var heading = ToggleCards.RowTitle("Apply automatically");
+        Ui.AddInfo(heading, "On: each placement set to apply when its program starts does so. Off: placements apply only with Apply, their keybind or the tray.");
+        System.Windows.Automation.AutomationProperties.SetName(toggle, "Apply automatically");
+        ToggleCards.Row(toggle, heading, null, below: _autoStatus);
+        toggle.Margin = new Thickness(5, 3, 5, 0);
+        var row = _autoRow = new StackPanel();
+        row.Children.Add(toggle);
+        row.Children.Add(ListDetail.Rule());
         Ui.Anchor(row, AutoAnchor);
-        return row;
+    }
+
+    private readonly TextBlock _autoStatus = new() { Margin = new Thickness(0, 2, 0, 0), FontSize = 12, TextWrapping = TextWrapping.Wrap };
+
+    private void UpdateAutoStatus()
+    {
+        _autoStatus.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
+        int auto = S.Profiles.Count(p => p.Auto && p.ProcessName.Length > 0);
+        _autoStatus.Text = !S.AutoApply ? "Paused: placements apply by hand"
+            : auto == 0 ? "No placement applies on start"
+            : $"Watching for {SimRacing.Race.RaceFormat.Count(auto, "program")}";
+        if (_autoToggle is not null) _autoToggle.IsChecked = S.AutoApply;
+        AutoOffNotice.Visibility = S.AutoApply ? Visibility.Collapsed : Visibility.Visible;
+        if (_autoRow is not null) _autoRow.Visibility = S.AutoApply ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private List<LayoutTile> Screens()
@@ -595,5 +709,14 @@ internal sealed class WindowProfilesPage : UserControl, IPage, IScreenshotStates
             DropDraft();
             return Task.CompletedTask;
         });
+        yield return ("auto-off", () => ShowAuto(false));
+        yield return ("auto-on", () => ShowAuto(true));
+    }
+
+    private Task ShowAuto(bool on)
+    {
+        S.AutoApply = on;
+        UpdateAutoStatus();
+        return Task.CompletedTask;
     }
 }

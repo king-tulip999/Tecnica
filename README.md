@@ -24,7 +24,7 @@ I got sick of setting everything up by hand every time I went from my desk to my
 
 See every feature on the **[website](https://distrotv.pages.dev/tecnica.html)**.
 
-> For setting up the PC. Racing in iRacing is **[Velocita](https://github.com/king-tulip999/Velocita)**; painting your car is **[Livrea](https://github.com/king-tulip999/Livrea)**. Each app works on its own.
+> For setting up the PC. Racing in iRacing is **[Velocita](https://github.com/king-tulip999/Velocita)**; painting your car is **[Cromatica](https://github.com/king-tulip999/Cromatica)**. Each app works on its own.
 
 <br>
 

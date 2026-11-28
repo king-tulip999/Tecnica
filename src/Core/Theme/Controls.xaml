@@ -144,7 +144,7 @@
     <!-- a well inside a tile: grouped rows, chips, previews -->
     <Style x:Key="Inset" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource Panel}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource InsetEdge}" />
         <Setter Property="BorderThickness" Value="{DynamicResource HairlineEdge}" />
         <Setter Property="CornerRadius" Value="{DynamicResource R.Inset}" />
         <Setter Property="Padding" Value="10" />
@@ -269,12 +269,13 @@
     <!-- a toggle that is on (Snap, Simulate data, Info, an active filter): the same neutral "selected" look as a picked segment,
          so on / off reads the same everywhere; off = GhostButton (Ui.SetToggled swaps the two) -->
     <Style x:Key="SelectedButton" TargetType="Button" BasedOn="{StaticResource Btn}">
-        <Setter Property="Background" Value="{DynamicResource Selected}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource SelectedEdge}" />
-        <Setter Property="Foreground" Value="{DynamicResource Heading}" />
+        <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentText}" />
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{DynamicResource SelectedHover}" />
+                <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource AccentHover}" />
                 <Setter Property="Foreground" Value="{DynamicResource Heading}" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
@@ -583,6 +584,34 @@
         </Setter>
     </Style>
 
+    <!-- a page's main on / off switch in its header: the tick box and its label sit inside a button outline -->
+    <Style x:Key="PageSwitchRow" TargetType="CheckBox">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Foreground" Value="{DynamicResource Text}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Padding" Value="9,0,0,0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <c:Tile x:Name="Bd" Background="{DynamicResource QuietBg}" BorderBrush="{DynamicResource QuietEdge}" BorderThickness="{DynamicResource HairlineEdge}"
+                            Padding="{TemplateBinding Padding}" CornerRadius="{DynamicResource R.Input}" SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" />
+                    </c:Tile>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource QuietHover}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource QuietEdgeHover}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="ToggleCard" TargetType="CheckBox">
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Foreground" Value="{DynamicResource Text}" />
@@ -676,10 +705,10 @@
                             <Setter Property="Foreground" Value="{DynamicResource Heading}" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <!-- the app's one "selected" look (SelectedButton, theme cards, list rows): neutral fill, lighter edge, heading text -->
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Selected}" />
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SelectedEdge}" />
-                            <Setter Property="Foreground" Value="{DynamicResource Heading}" />
+                            <!-- the picked choice: accent-soft fill, accent edge, accent text (same as SelectedButton), so picked and unpicked never look alike -->
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoft}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                            <Setter Property="Foreground" Value="{DynamicResource AccentText}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.45" />
@@ -934,11 +963,17 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Thumb">
                     <Grid Width="12" Background="Transparent">
-                        <Border x:Name="E" Width="3" HorizontalAlignment="Center" Background="{DynamicResource Accent}" />
+                        <Border Width="2" HorizontalAlignment="Center" Background="{DynamicResource Accent}" />
+                        <Border x:Name="E" Width="6" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="3"
+                                Background="{DynamicResource Heading}" BorderBrush="{DynamicResource Accent}" BorderThickness="{DynamicResource HairlineEdge}" SnapsToDevicePixels="True" />
                     </Grid>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="E" Property="Height" Value="18" />
+                        </Trigger>
                         <Trigger Property="IsDragging" Value="True">
-                            <Setter TargetName="E" Property="Width" Value="4" />
+                            <Setter TargetName="E" Property="Width" Value="7" />
+                            <Setter TargetName="E" Property="Height" Value="20" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

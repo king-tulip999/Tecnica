@@ -20,7 +20,7 @@ internal sealed class SetupScreen : UserControl
     private Core.Views.Pages.CarModelPicker? _models;
     private FrameworkElement? _column;
 
-    private const double ColumnWidth = 600, HeaderGap = 16, WordmarkHeight = 62, MarkGap = 14;
+    private const double ColumnWidth = 600, HeaderGap = 16, WordmarkHeight = 62, MarkGap = 16;
 
     public SetupScreen(AppServices app, bool firstRun, Action done)
     {
@@ -73,9 +73,9 @@ internal sealed class SetupScreen : UserControl
         _text = LargerText();
         using var scope = Ui.Scope(_text);
         Background = Ui.Res<Brush>("WindowBg");
-        if (AppIdentity.IsLivrea)
+        if (AppIdentity.IsCromatica)
         {
-            _scroll.Content = _column = LivreaColumn();
+            _scroll.Content = _column = CromaticaColumn();
             Dispatcher.BeginInvoke(FitColumn, System.Windows.Threading.DispatcherPriority.Loaded);
             return;
         }
@@ -86,15 +86,15 @@ internal sealed class SetupScreen : UserControl
         _scroll.Content = column;
     }
 
-    private const double LivreaMinHeight = 620;
+    private const double CromaticaMinHeight = 620;
 
     private void FitColumn()
     {
         if (_column is null || _scroll.ViewportHeight <= 0) return;
-        _column.Height = Math.Max(LivreaMinHeight, _scroll.ViewportHeight - _column.Margin.Top - _column.Margin.Bottom);
+        _column.Height = Math.Max(CromaticaMinHeight, _scroll.ViewportHeight - _column.Margin.Top - _column.Margin.Bottom);
     }
 
-    private FrameworkElement LivreaColumn()
+    private FrameworkElement CromaticaColumn()
     {
         var grid = new Grid { MaxWidth = ColumnWidth * 2 + Ui.PanelSpacing, Margin = new Thickness(39, 28, 39, 28), VerticalAlignment = VerticalAlignment.Top };
         foreach (var height in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
@@ -127,9 +127,9 @@ internal sealed class SetupScreen : UserControl
 
     private FrameworkElement Brand()
     {
-        var word = new WordmarkText();
+        var word = new WordmarkText { SkipLead = true };
         Ui.FitWordmark(word, WordmarkHeight);
-        var mark = new BrandMark { Width = WordmarkHeight, Height = WordmarkHeight, Margin = new Thickness(0, 0, MarkGap, 0), VerticalAlignment = VerticalAlignment.Center };
+        var mark = new BrandMark { Trimmed = true, Height = WordmarkHeight * WordmarkText.InkScale, Margin = new Thickness(0, 0, MarkGap, 0), VerticalAlignment = VerticalAlignment.Center };
         mark.SetResourceReference(BrandMark.ForegroundProperty, "LogoFg");
         mark.SetResourceReference(BrandMark.AccentProperty, "LogoAccent");
         var row = new StackPanel { Orientation = Orientation.Horizontal, Children = { mark, word } };
@@ -227,7 +227,7 @@ internal sealed class SetupScreen : UserControl
         if (state == Hardware.PawnIoState.Missing)
         {
             var install = new Button { Content = "Install PawnIO", Style = Ui.Res<Style>("GhostButton"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
-            install.Click += (_, _) => Core.Views.Pages.SettingsPage.InstallPawnIo(_app);
+            install.Click += (_, _) => Core.Views.Pages.SettingsPage.InstallPawnIo(_app, install);
             DockPanel.SetDock(install, Dock.Right);
             row.Children.Add(install);
         }
@@ -274,13 +274,14 @@ internal sealed class SetupScreen : UserControl
     {
         var u = _app.Config.Ui;
         var rows = new StackPanel();
+        if (!wide) rows.Children.Add(InstallFolder());
         Option("Start with Windows", _app.Demo ? "Not in demo mode." : $"{AppIdentity.Name} opens when you sign in.", _startup?.Enabled == true, !_app.Demo && _startup is not null, on => _ = SetStartupAsync(on));
         Option("Start in background", "Opens in the tray.", u.StartMinimized, true, on => { u.StartMinimized = on; _app.Save(); });
         Option("Close in background", $"The close button hides {AppIdentity.Name} to the tray.", u.CloseToTray, true, on => { u.CloseToTray = on; _app.Save(); });
         if (wide)
         {
             var tiles = new Grid();
-            rows.Children.Add(InstallFolder(tile: true));
+            rows.Children.Insert(0, InstallFolder());
             var options = rows.Children.Cast<FrameworkElement>().ToList();
             rows.Children.Clear();
             for (int i = 0; i < options.Count; i++)
@@ -294,13 +295,12 @@ internal sealed class SetupScreen : UserControl
             rows.Children.Add(tiles);
             return rows;
         }
-        rows.Children.Add(InstallFolder());
         return rows;
 
         void Option(string title, string caption, bool on, bool enabled, Action<bool> changed) => Add(rows, title, caption, on, enabled, changed);
     }
 
-    private FrameworkElement InstallFolder(bool tile = false)
+    private FrameworkElement InstallFolder()
     {
         string? exe = Environment.ProcessPath;
         string here = exe is null ? "" : Path.GetDirectoryName(exe) ?? "";
@@ -310,8 +310,7 @@ internal sealed class SetupScreen : UserControl
             Text = _app.Demo ? "Not in demo mode." : here, Style = Ui.Res<Style>("Caption"),
             TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 0, 0),
         });
-        path.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
-        var label = Compact(new TextBlock { Text = "Install folder", FontSize = tile ? 15.5 : 14 });
+        var label = Compact(new TextBlock { Text = "Install folder" });
         var move = new Button { Content = "Move…", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), IsEnabled = canMove };
         move.Click += async (_, _) =>
         {
@@ -326,6 +325,7 @@ internal sealed class SetupScreen : UserControl
             }
             if (!External.Allowed($"move {AppIdentity.Name}")) return;
             move.IsEnabled = false;
+            move.Content = "Moving…";
             string? target = null, failure = null;
             await Task.Run(() =>
             {
@@ -335,26 +335,27 @@ internal sealed class SetupScreen : UserControl
             if (target is null)
             {
                 _app.Notify($"Couldn't move {AppIdentity.Name}", failure ?? "", NoticeKind.Warning);
+                move.Content = "Move…";
                 move.IsEnabled = true;
                 return;
             }
             _app.Save();
-            App.RelaunchAfterExit("", AppHome.RemoveSteps(exe), target);
+            await AppHome.OpenMoved(target, exe);
         };
         DockPanel.SetDock(move, Dock.Right);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { label, path } };
-        if (!tile) return new DockPanel { Margin = new Thickness(2, 10, 0, 0), Children = { move, text } };
         label.Style = Ui.Res<Style>("H3");
         label.FontSize = 15.5;
         path.Margin = new Thickness(0, 3, 0, 0);
+        path.SetResourceReference(TextBlock.ForegroundProperty, "Text");
         var face = new Border
         {
             Child = new DockPanel { Children = { move, text } }, BorderThickness = Hairline.Edges(), Padding = new Thickness(10, 9, 10, 9),
-            Background = Ui.Res<Brush>("SurfaceAlt"), BorderBrush = Ui.Res<Brush>("Line"), Cursor = canMove ? System.Windows.Input.Cursors.Hand : null,
+            Cursor = canMove ? System.Windows.Input.Cursors.Hand : null,
         };
+        face.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
+        face.SetResourceReference(Border.BorderBrushProperty, "Accent");
         System.Windows.Automation.AutomationProperties.SetName(face, "Install folder");
-        face.MouseEnter += (_, _) => face.BorderBrush = Ui.Res<Brush>(canMove ? "LineStrong" : "Line");
-        face.MouseLeave += (_, _) => face.BorderBrush = Ui.Res<Brush>("Line");
         face.MouseLeftButtonUp += (_, e) =>
         {
             if (!move.IsEnabled || e.OriginalSource is DependencyObject source && move.IsAncestorOf(source)) return;

@@ -28,7 +28,7 @@ internal static class TrayTheme
         menu.Padding = new Padding(4, 6, 4, 6);
         menu.Opened -= SquareCorners;
         menu.Opened += SquareCorners;
-        foreach (ToolStripItem item in menu.Items)
+        foreach (var item in menu.Items.Cast<ToolStripItem>().ToArray())
         {
             item.ForeColor = item.Enabled ? colors.Text : colors.Faint;
             item.Padding = item is ToolStripSeparator ? item.Padding : new Padding(2, 4, 2, 4);

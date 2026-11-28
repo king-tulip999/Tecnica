@@ -134,6 +134,14 @@ internal static class DiagnosticReport
             sb.AppendLine();
         }
 
+        if (AppIdentity.IsCromatica)
+        {
+            sb.AppendLine("## 3D view");
+            foreach (string line in LiveryShop.ViewStats.ReportLines())
+                sb.AppendLine(line);
+            sb.AppendLine();
+        }
+
         sb.AppendLine("## Recent errors (end of error.log)");
         string tail = ErrorLogTail(60);
         sb.AppendLine(tail.Length == 0 ? "None logged." : "```\n" + tail.TrimEnd() + "\n```");

@@ -25,7 +25,7 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
 
     public event Action? SectionsChanged { add { } remove { } }
 
-    private static (PageSection Section, string Anchor)[] Cards => AllCards.Where(c => (AppIdentity.IsTecnica || c.Anchor != "settings.access") && (AppIdentity.IsLivrea || c.Anchor != "settings.models")).ToArray();
+    private static (PageSection Section, string Anchor)[] Cards => AllCards.Where(c => (AppIdentity.IsTecnica || c.Anchor != "settings.access") && (AppIdentity.IsCromatica || c.Anchor != "settings.models")).ToArray();
 
     private static readonly (PageSection Section, string Anchor)[] AllCards =
     {
@@ -160,9 +160,9 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         BuildAppearance();
         BuildPerformance();
         if (AppIdentity.IsTecnica) BuildHardware();
-        BuildData();
         BuildDiagnostics();
-        if (AppIdentity.IsLivrea) BuildModels();
+        BuildData();
+        if (AppIdentity.IsCromatica) BuildModels();
     }
 
     private void BuildModels()
@@ -186,41 +186,42 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         var app = Section("Application settings", "settings.app");
         var startup = Group(app, "Startup", "settings.startup");
         BuildStartup(startup);
-        var window = Group(app, "Window", "settings.window");
+        var window = Group(app, "Window behavior", "settings.window");
         BuildWindow(window);
         if (AppIdentity.IsVelocita)
         {
+            var pages = Group(app, "Pages", "settings.pages");
+            var sim = _app.Config.SimRacing;
+            var stats = _app.Config.SessionStats;
             var grr = _app.Config.Grr;
-            window.Children.Add(Ui.Divider());
-            var grrRow = Ui.SettingRow("GRR League page", null,
+            var simRow = Ui.SettingRow("Sim Racing Tools", null,
+                Ui.Switch(sim.ShowPage, v => { sim.ShowPage = v; _app.Save(); _app.Plugins.RaiseChanged(); }));
+            Ui.Anchor(simRow, "settings.simtools");
+            pages.Children.Add(simRow);
+            pages.Children.Add(Ui.Divider());
+            var overlayRow = Ui.SettingRow("iRacing Overlay", null,
+                Ui.Switch(sim.Hud.ShowPage, v => { sim.Hud.ShowPage = v; _app.Save(); _app.Plugins.RaiseChanged(); }),
+                more: "Hiding the page doesn't turn the overlay off.");
+            Ui.Anchor(overlayRow, "settings.overlaypage");
+            pages.Children.Add(overlayRow);
+            pages.Children.Add(Ui.Divider());
+            var statsRow = Ui.SettingRow("Session Stats", null,
+                Ui.Switch(stats.ShowPage, v => { stats.ShowPage = v; _app.Save(); _app.Plugins.RaiseChanged(); }));
+            Ui.Anchor(statsRow, "settings.statspage");
+            pages.Children.Add(statsRow);
+            pages.Children.Add(Ui.Divider());
+            var grrRow = Ui.SettingRow("GRR League", null,
                 Ui.Switch(grr.ShowPage, v => { grr.ShowPage = v; _app.Save(); _app.Plugins.RaiseChanged(); }),
                 more: "Your league's next race, standings, results and schedule.");
             Ui.Anchor(grrRow, "settings.grr");
-            window.Children.Add(grrRow);
-            var sim = _app.Config.SimRacing;
-            window.Children.Add(Ui.Divider());
-            var simRow = Ui.SettingRow("Sim Racing Tools page", null,
-                Ui.Switch(sim.ShowPage, v => { sim.ShowPage = v; _app.Save(); _app.Plugins.RaiseChanged(); }));
-            Ui.Anchor(simRow, "settings.simtools");
-            window.Children.Add(simRow);
-            window.Children.Add(Ui.Divider());
-            var overlayRow = Ui.SettingRow("iRacing Overlay page", null,
-                Ui.Switch(sim.Hud.ShowPage, v => { sim.Hud.ShowPage = v; _app.Save(); _app.Plugins.RaiseChanged(); }));
-            Ui.Anchor(overlayRow, "settings.overlaypage");
-            window.Children.Add(overlayRow);
-            var stats = _app.Config.SessionStats;
-            window.Children.Add(Ui.Divider());
-            var statsRow = Ui.SettingRow("Session Stats page", null,
-                Ui.Switch(stats.ShowPage, v => { stats.ShowPage = v; _app.Save(); _app.Plugins.RaiseChanged(); }));
-            Ui.Anchor(statsRow, "settings.statspage");
-            window.Children.Add(statsRow);
+            pages.Children.Add(grrRow);
         }
         BuildAboutAndUpdates(Group(app, "About and updates", "settings.updates"));
     }
 
     private static StackPanel Group(StackPanel section, string title, string anchor, int columns = 1)
     {
-        var group = new SettingsFlow { FillRows = true, MaxColumns = columns, MinColumnWidth = 250, Margin = new Thickness(0, section.Children.Count > 1 ? 8 : 3, 0, 0) };
+        var group = new SettingsFlow { FillRows = true, MaxColumns = columns, MinColumnWidth = 250, Margin = new Thickness(0, section.Children.Count > 1 ? 14 : 3, 0, 0) };
         group.Children.Add(new TextBlock { Text = title, Style = Ui.Res<Style>("Eyebrow"), Margin = new Thickness(0, 3, 0, 0) });
         Ui.Anchor(group, anchor);
         section.Children.Add(group);
@@ -262,7 +263,7 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         startup.Children.Add(Ui.Divider());
         startup.Children.Add(Ui.SettingRow("Start in background", null,
             Ui.Switch(U.StartMinimized, v => { U.StartMinimized = v; _app.Save(); }),
-            more: "Opens in the tray; keybinds, fans and the overlay run as normal."));
+            more: AppIdentity.Pick("Opens in the tray; keybinds, fans and the overlay run as normal.", "Opens in the tray; keybinds and the overlay run as normal.", "Opens in the tray.")));
     }
 
     private async void MoveToProgramFiles()
@@ -322,7 +323,7 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         window.Children.Add(Ui.SettingRow("Close in background", null,
             Ui.Switch(U.CloseToTray, v => { U.CloseToTray = v; _app.Save(); Build(); }),
             more: U.CloseToTray
-                ? $"X hides to the tray; {AppIdentity.Name} keeps running (keybinds, fans, overlay)."
+                ? AppIdentity.Pick($"X hides to the tray; {AppIdentity.Name} keeps running (keybinds, fans, overlay).", $"X hides to the tray; {AppIdentity.Name} keeps running (keybinds, overlay).", $"X hides to the tray; {AppIdentity.Name} keeps running.")
                 : $"X quits {AppIdentity.Name}."));
         window.Children.Add(Ui.Divider());
         var pages = _app.NavPages().Prepend((Key: UiSettings.LastUsedPage, Title: "Last page used")).ToList();
@@ -351,7 +352,7 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         window.Children.Add(Ui.Divider());
         var quit = Ui.LabeledButton("I.Power", $"Quit {AppIdentity.Name}", () => _ = _window.RequestQuitAsync(), "GhostButton");
         quit.ToolTip = $"Closes {AppIdentity.Name}: keybinds, the overlay and the tray icon stop";
-        window.Children.Add(Ui.SettingRow("Quit", null, quit, more: "With fan control on, it asks first whether a small helper keeps your fan curves running or the fans go back to the BIOS / driver."));
+        window.Children.Add(Ui.SettingRow("Quit", AppIdentity.Pick("Keybinds, the overlay and automatic placements stop until it's started again.", "Keybinds and the overlay stop until it's started again.", null), quit, more: AppIdentity.IsTecnica ? "With fan control on, it asks first whether a small helper keeps your fan curves running or the fans go back to the BIOS / driver." : null));
     }
 
     private void BuildAppearance()
@@ -375,7 +376,7 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         var section = Section("Performance", "settings.performance");
         var p = _app.Config.Performance;
         if (AppIdentity.IsTecnica) BuildSensorRate(section, p);
-        var lightRow = Ui.SettingRow("Lighter drawing while gaming", null,
+        var lightRow = Ui.SettingRow("Reduce rendering overhead while gaming", null,
             Ui.Switch(p.LightWhileRacing, v => { p.LightWhileRacing = v; _app.Save(); _app.WatchSim(); }),
             new Ui.SettingDefault(() => p.LightWhileRacing, () => { p.LightWhileRacing = true; _app.Save(); _app.WatchSim(); Build(); }, "On"),
             $"While a game fills the screen or iRacing is open, {AppIdentity.Name}'s window draws without the graphics card the game keeps busy, and its animations pause, so pages open quickly mid-game. Back to normal when you leave the game.");
@@ -478,38 +479,41 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
     private void BuildDiagnostics()
     {
         var section = Section("Diagnostics", "settings.diagnostics");
-        section.Children.Add(new TextBlock
+        static StackPanel Pair(params Button[] buttons)
         {
-            Text = "Reports leave out personal details (user and PC names, folders, IP addresses).",
-            Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 8),
-        });
-        var buttons = new WrapPanel();
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                buttons[i].Margin = new Thickness(i == 0 ? 0 : Ui.ButtonGap, 0, 0, 0);
+                row.Children.Add(buttons[i]);
+            }
+            return row;
+        }
         if (AppIdentity.IsTecnica)
         {
-            var rescan = Ui.LabeledButton("I.Search", "Rescan hardware", Rescan);
+            var rescan = Ui.LabeledButton("I.Search", "Rescan", Rescan);
             rescan.ToolTip = "Closes the sensor drivers and opens them again, so new or missing temperature sensors, fans and fan controllers are detected. Fans follow the BIOS for a moment meanwhile.";
             Ui.Anchor(rescan, "settings.rescan");
-            buttons.Children.Add(Spaced(rescan));
-            var refresh = Ui.LabeledButton("I.Refresh", "Refresh sensors", () =>
+            var refresh = Ui.LabeledButton("I.Refresh", "Read now", () =>
             {
                 _app.Hardware.RefreshNow();
                 DiagStatus(_app.Hardware.Running ? "Reading every sensor and fan now." : "The sensors are idle (nothing is using them), so there's nothing to refresh.");
             });
             refresh.ToolTip = "Reads every sensor and fan now instead of waiting for the next update";
-            buttons.Children.Add(Spaced(refresh));
+            section.Children.Add(Ui.SettingRow("Sensors and fans", "Rescan briefly hands fans back to the BIOS.", Pair(rescan, refresh)));
+            section.Children.Add(Ui.Divider());
         }
+        var export = Ui.LabeledButton("I.Save", "Export report…", () => _ = ExportReportAsync());
+        export.ToolTip = "Saves a text report (versions, detected hardware, fans, sensors, plugins, settings counts, recent errors) to share when asking for help";
+        Ui.Anchor(export, "settings.report");
+        var copy = Ui.LabeledButton("I.Copy", "Copy system info", () => _ = CopySystemInfoAsync());
+        copy.ToolTip = $"Copies a few lines ({AppIdentity.Name} and Windows versions, CPU, GPU, sensor status) to paste into a message";
+        section.Children.Add(Ui.SettingRow("Help request", "Leaves out user and PC names, folders and IP addresses.", Pair(export, copy)));
+        section.Children.Add(Ui.Divider());
         var logs = Ui.LabeledButton("I.FileText", "Open logs", OpenLogs);
         logs.ToolTip = $"Opens the settings folder with error.log selected (problems {AppIdentity.Name} ran into)";
         Ui.Anchor(logs, "settings.logs");
-        buttons.Children.Add(Spaced(logs));
-        var export = Ui.LabeledButton("I.Save", "Export diagnostic report", () => _ = ExportReportAsync());
-        export.ToolTip = "Saves a text report (versions, detected hardware, fans, sensors, plugins, settings counts, recent errors) to share when asking for help";
-        Ui.Anchor(export, "settings.report");
-        buttons.Children.Add(Spaced(export));
-        var copy = Ui.LabeledButton("I.Copy", "Copy system information", () => _ = CopySystemInfoAsync());
-        copy.ToolTip = $"Copies a few lines ({AppIdentity.Name} and Windows versions, CPU, GPU, sensor status) to paste into a message";
-        buttons.Children.Add(Spaced(copy));
-        section.Children.Add(buttons);
+        section.Children.Add(Ui.SettingRow("Error log", null, Pair(logs)));
         _diagStatus = new TextBlock { Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 2, 0, 0) };
         section.Children.Add(_diagStatus);
     }
@@ -631,10 +635,10 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         section.Children.Add(fileRow);
         section.Children.Add(Ui.Divider());
         if (AppIdentity.IsVelocita)
-        {
             section.Children.Add(StorageFold());
-            section.Children.Add(Ui.Divider());
-        }
+        var danger = new TextBlock { Text = "Reset and uninstall", Style = Ui.Res<Style>("Eyebrow"), Margin = new Thickness(0, 14, 0, 2) };
+        danger.SetResourceReference(TextBlock.ForegroundProperty, "DangerDeep");
+        section.Children.Add(danger);
         section.Children.Add(ResetRow());
         section.Children.Add(Ui.Divider());
         section.Children.Add(UninstallRow());
@@ -745,7 +749,10 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         access.Children.Add(Ui.Divider());
         var pawnState = _app.Hardware.PawnIoState;
         bool pawnOk = pawnState == PawnIoState.Installed;
-        var pawn = StatusRow("PawnIO driver", pawnOk, pawnState switch
+        var pawnAccess = _app.Demo ? AccessState.Demo
+            : pawnState == PawnIoState.Missing ? AccessState.Unavailable
+            : pawnOk && !_app.Hardware.CpuTempMissing ? AccessState.Working : AccessState.Limited;
+        var pawn = StatusRow("PawnIO driver", pawnAccess, pawnState switch
         {
             PawnIoState.Installed => _app.Hardware.CpuTempMissing
                 ? $"Installed, but the CPU's temperature sensors didn't answer. Restart {AppIdentity.Name}; if it stays missing, this CPU may not be supported yet."
@@ -755,7 +762,8 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         });
         if (pawnState == PawnIoState.Missing)
         {
-            var install = Ui.LabeledButton("I.Download", "Install PawnIO", InstallPawnIo, "PrimaryButton");
+            Button? install = null;
+            install = Ui.LabeledButton("I.Download", "Install PawnIO", () => InstallPawnIo(_app, install), "PrimaryButton");
             Grid.SetColumn(install, 1);
             pawn.Children.Add(install);
         }
@@ -764,7 +772,8 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         access.Children.Add(Ui.Divider());
         var hw = _app.Hardware;
         var catalog = hw.Catalog;
-        access.Children.Add(StatusRow("Sensors", hw.OpenError is null,
+        var sensorAccess = _app.Demo ? AccessState.Demo : hw.OpenError is not null ? AccessState.Unavailable : !hw.Running ? AccessState.Idle : AccessState.Working;
+        access.Children.Add(StatusRow("Sensors", sensorAccess,
             hw.OpenError ?? (!hw.Running ? "Idle: no plugin or open page needs them right now."
                 : $"{Core.SimRacing.Race.RaceFormat.Count(catalog?.Temperatures.Count ?? 0, "temperature sensor")} and {Core.SimRacing.Race.RaceFormat.Count(catalog?.Fans.Count ?? 0, "fan")} detected.")));
     }
@@ -786,7 +795,7 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         Para("Is it safe?",
             $"The driver is signed for Windows and works through small modules written for one job each (an AMD or Intel CPU's sensors, a fan controller chip), instead of the old driver's open access to any hardware address. Some anti-cheat systems are strict about any low-level driver; if a game ever complains, uninstall PawnIO and {AppIdentity.Name} carries on without it.");
         Para("How to install or remove it",
-            $"Install PawnIO (above) runs “winget install namazso.PawnIO” in a window you can watch. Remove it any time from Windows Settings → Apps → Installed apps → PawnIO, or “winget uninstall namazso.PawnIO”. Restart {AppIdentity.Name} after either.");
+            $"Install PawnIO (above) runs “winget install namazso.PawnIO” in the background. Remove it any time from Windows Settings → Apps → Installed apps → PawnIO, or “winget uninstall namazso.PawnIO”. Restart {AppIdentity.Name} after either.");
         Para($"Why {AppIdentity.Name} runs as administrator",
             "Counting frames (Windows' own event tracing), reading sensors, controlling fans, changing displays and watching which programs start all need it. Windows asks each time it starts; with “Start with Windows” it starts elevated at sign-in without a prompt.");
         var toggle = Ui.LabeledButton("I.Info", "What is PawnIO, and is it safe?", () => { }, "GhostButton");
@@ -916,6 +925,18 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
             _window.CloseModal(false);
             return Task.CompletedTask;
         });
+        foreach (var (state, since) in new (string, string?)[] { ("whats-new-short", "v4.4.10"), ("whats-new-long", "v4.4.06"), ("changelog", null) })
+            yield return (state, () =>
+            {
+                Version? from = since is not null && UpdateService.TryVersion(since, out var v) ? v : null;
+                _ = ChangelogDialog.Show(_window, _app.Updates, from, justUpdated: since is not null);
+                return Task.CompletedTask;
+            });
+        yield return ("changelog-closed", () =>
+        {
+            _window.CloseModal(false);
+            return Task.CompletedTask;
+        });
         if (AppIdentity.IsTecnica)
         {
             yield return ("pawnio-prompt", () =>
@@ -1006,7 +1027,7 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
     {
         var button = Ui.LabeledButton("I.Undo", $"Reset {AppIdentity.Name}", () => _ = ResetAsync(), "DangerButton");
         button.ToolTip = "Asks first. Your current settings are kept as a copy in the settings folder.";
-        var row = Ui.SettingRow("Back to defaults",
+        var row = Ui.SettingRow("Reset to defaults",
             AppIdentity.Pick("Every setting, profile, layout and fan curve.", "Every setting, overlay layout and preset.", "Every setting. Your designs and versions stay.")
                 + $" {AppIdentity.Name} restarts; a copy of your settings is kept.",
             button);
@@ -1121,20 +1142,33 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
 
     private static SettingsFlow Flow() => new() { FillRows = true, MaxColumns = 1 };
 
-    private static Grid StatusRow(string title, bool ok, string text)
+    private enum AccessState { Working, Limited, Unavailable, Idle, Demo }
+
+    private Grid StatusRow(string title, bool ok, string text) => StatusRow(title, _app.Demo ? AccessState.Demo : ok ? AccessState.Working : AccessState.Limited, text);
+
+    private static Grid StatusRow(string title, AccessState state, string text)
     {
+        var (word, soft, deep) = state switch
+        {
+            AccessState.Working => ("Working", "SageSoft", "SageDeep"),
+            AccessState.Limited => ("Limited", "WarnSoft", "WarnDeep"),
+            AccessState.Unavailable => ("Unavailable", "DangerSoft", "DangerDeep"),
+            AccessState.Demo => ("Demo", "SlateSoft", "SlateDeep"),
+            _ => ("Idle", "SurfaceAlt", "TextMuted"),
+        };
         var grid = new Grid { Margin = new Thickness(0, 5, 0, 5) };
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var row = new DockPanel();
-        var dot = new System.Windows.Shapes.Ellipse { Width = 7, Height = 7, Fill = Ui.Res<Brush>(ok ? "Sage" : "Apricot"), Margin = new Thickness(0, 5, 8, 0), VerticalAlignment = VerticalAlignment.Top };
-        DockPanel.SetDock(dot, Dock.Left);
-        row.Children.Add(dot);
         var text2 = new StackPanel();
-        text2.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold });
-        text2.Children.Add(new TextBlock { Text = text, Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 10, 0) });
-        row.Children.Add(text2);
-        grid.Children.Add(row);
+        var head = new StackPanel { Orientation = Orientation.Horizontal };
+        head.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+        var chip = Ui.Chip(word, soft, deep);
+        chip.Margin = new Thickness(0);
+        chip.VerticalAlignment = VerticalAlignment.Center;
+        head.Children.Add(chip);
+        text2.Children.Add(head);
+        text2.Children.Add(new TextBlock { Text = text, Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 10, 0) });
+        grid.Children.Add(text2);
         return grid;
     }
 
@@ -1180,21 +1214,64 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
 
     private void InstallPawnIo() => InstallPawnIo(_app);
 
-    internal static void InstallPawnIo(AppServices app)
+    private static bool s_pawnIoInstalling;
+
+    internal static async void InstallPawnIo(AppServices app, Button? button = null)
     {
         if (app.Demo)
         {
             app.Notify("Demo mode", "Nothing is installed in demo mode.", NoticeKind.Info);
             return;
         }
+        if (s_pawnIoInstalling || !Core.Services.External.Allowed("install PawnIO")) return;
+        s_pawnIoInstalling = true;
+        object? face = button?.Content;
+        if (button is not null)
+        {
+            button.IsEnabled = false;
+            button.Content = "Installing…";
+        }
+        int? exit = null;
         try
         {
-            Process.Start(new ProcessStartInfo(App.SystemExe("cmd"), $"/k winget install namazso.PawnIO -e && (echo. & echo Done. Restart {AppIdentity.Name} to use it.) || (echo. & echo If it says exit code 1072, an earlier copy is still waiting to be removed: restart Windows, then install again.)") { UseShellExecute = true })?.Dispose();
+            using var winget = Process.Start(new ProcessStartInfo("winget",
+                "install --id namazso.PawnIO -e --silent --disable-interactivity --accept-source-agreements --accept-package-agreements")
+            {
+                UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
+            });
+            if (winget is not null)
+            {
+                await winget.WaitForExitAsync();
+                exit = winget.ExitCode;
+            }
         }
-        catch
+        catch (System.ComponentModel.Win32Exception) { }
+        finally
         {
+            s_pawnIoInstalling = false;
+            if (button is not null)
+            {
+                button.Content = face;
+                button.IsEnabled = true;
+            }
+        }
+        var state = PawnIo.Read();
+        if (state == PawnIoState.Installed)
+        {
+            if (button is not null) button.Visibility = Visibility.Collapsed;
+            app.Notify("PawnIO installed", $"Restart {AppIdentity.Name} to use it.", NoticeKind.Info, important: true,
+                action: new NoticeAction("Restart", () => App.RelaunchAfterExit("")));
+        }
+        else if (state == PawnIoState.RemovalPending)
+            app.Notify("PawnIO couldn't be installed", "An earlier copy is still waiting to be removed. Restart Windows, then install again.", NoticeKind.Warning);
+        else if (exit is null)
+        {
+            app.Notify("PawnIO couldn't be installed", "Windows' app installer isn't available here, so the PawnIO website opened instead.", NoticeKind.Warning);
             Ui.OpenUrl("https://pawnio.eu");
         }
+        else
+            app.Notify("PawnIO couldn't be installed", $"The installer stopped with code {exit}.", NoticeKind.Warning,
+                action: new NoticeAction("Try again", () => InstallPawnIo(app, button)));
     }
 
     private static void OpenFolder(string folder)
