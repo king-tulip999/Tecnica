@@ -736,7 +736,17 @@ public partial class MainWindow : Window, IModalHost
             _app.Hardware.Acquire(PageConsumer, fullTree: need == PageSensors.Full);
     }
 
-    internal void GoTo(string page, string? anchor, bool flash = true)
+    private const int RevealWaits = 30;
+
+    internal void GoTo(string page, string? anchor, bool flash = true) => GoTo(page, anchor, flash, 0);
+
+    private async Task GoToWhenBuilt(string page, string anchor, bool flash, int waits)
+    {
+        await Task.Delay(100);
+        if (_current == page) GoTo(page, anchor, flash, waits);
+    }
+
+    private void GoTo(string page, string? anchor, bool flash, int waits)
     {
         if (Moved(page) is { } moved)
         {
@@ -750,7 +760,7 @@ public partial class MainWindow : Window, IModalHost
         {
             if (PageFor(page) is IRevealAnchor hidden && Ui.FindAnchor((DependencyObject)hidden, anchor) is null && hidden.Reveal(anchor))
             {
-                GoTo(page, anchor, flash);
+                GoTo(page, anchor, flash, RevealWaits);
                 return;
             }
             if (PageFor(page) is { } p && Ui.FindAnchor(p, anchor) is { } target)
@@ -760,6 +770,11 @@ public partial class MainWindow : Window, IModalHost
                 target.UpdateLayout();
                 target.BringIntoView();
                 if (flash) HighlightAdorner.Flash(target);
+            }
+            else if (waits > 0)
+            {
+                _ = GoToWhenBuilt(page, anchor, flash, waits - 1);
+                return;
             }
             if (anchor == "settings.access" && PageFor(page) is Pages.SettingsPage settings)
                 _ = settings.OfferPawnIoAsync();
@@ -1332,6 +1347,7 @@ public partial class MainWindow : Window, IModalHost
         Ui.FitWordmark(Wordmark, height);
         double ruleY = ContentArea.RowDefinitions[0].Height.Value - TitleRule.Height + Math.Floor(TitleRule.Height / 2);
         TitleLeft.Margin = new Thickness(TitleLeft.Margin.Left, Math.Round((ruleY - height) / 2), 0, 0);
+        PageTools.Margin = new Thickness(0, Math.Round((ruleY - Ui.ControlHeight) / 2), PageTools.Margin.Right, 0);
         Nav.Height = Math.Max(1, ruleY);
         PlaceNav();
         ShowThemeLink(ThemeManager.Current.Link);

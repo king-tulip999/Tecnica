@@ -298,7 +298,7 @@ internal sealed class TrayService : IDisposable
                 var face = new System.Windows.Rect(0, 0, size, size);
 
                 if (glyphKey == Brand.TrayKey)
-                    Brand.Draw(dc, face, ink, p["LogoAccent"], 1);
+                    Brand.DrawBold(dc, face, ink, p["LogoAccent"]);
                 else
                     DrawGlyph(dc, glyphKey, size, ink);
             }

@@ -6,7 +6,7 @@
 
 **Screens, windows, fans and what your hardware is doing, in one free Windows app.**
 
-[![Download](https://img.shields.io/github/v/release/king-tulip999/Distro?label=Download&style=for-the-badge&color=e0157a)](https://github.com/king-tulip999/Distro/releases/latest)
+[![Download](https://img.shields.io/github/v/release/king-tulip999/Tecnica?label=Download&style=for-the-badge&color=e0157a)](https://github.com/king-tulip999/Tecnica/releases/latest)
 &nbsp;
 [![Website](https://img.shields.io/badge/Website-distrotv.pages.dev-49c8f5?style=for-the-badge)](https://distrotv.pages.dev/tecnica.html)
 &nbsp;
@@ -43,7 +43,7 @@ See every feature on the **[website](https://distrotv.pages.dev/tecnica.html)**.
 
 ## Getting started
 
-1. **[Download](https://github.com/king-tulip999/Distro/releases/latest)** `Tecnica.exe`.
+1. **[Download](https://github.com/king-tulip999/Tecnica/releases/latest)** `Tecnica.exe`.
 2. Run it. Windows will say it protected your PC: click **More info → Run anyway**.
 3. Pick a few options on the setup screen and click **Get started**. If it runs from Downloads, the setup screen offers to move it to its own install folder.
 

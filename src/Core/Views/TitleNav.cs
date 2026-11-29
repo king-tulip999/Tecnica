@@ -183,10 +183,14 @@ internal sealed class TitleNav : Grid
             _groups.Children.Add(entry.Box);
             _drag.Add(entry.Box, entry.Box, group.Key);
         }
-        _searchEntry = MakeEntry(SearchGroup, SearchIcon);
-        _searchEntry.Box.ToolTip = SearchTip;
-        SearchTip.PlacementTarget = _searchEntry.Box;
-        _end.Children.Add(_searchEntry.Box);
+        _searchEntry = null;
+        if (!AppIdentity.IsCromatica)
+        {
+            _searchEntry = MakeEntry(SearchGroup, SearchIcon);
+            _searchEntry.Box.ToolTip = SearchTip;
+            SearchTip.PlacementTarget = _searchEntry.Box;
+            _end.Children.Add(_searchEntry.Box);
+        }
         _end.Children.Add(MakeEntry(settings, SettingsIcon).Box);
         if (updateButton.Parent is Panel old) old.Children.Remove(updateButton);
         updateButton.VerticalAlignment = VerticalAlignment.Center;

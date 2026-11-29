@@ -913,7 +913,7 @@
                                Focusable="False" PopupAnimation="Fade">
                             <!-- the menus' look (ContextMenu below), exactly as wide as the box at least -->
                             <c:Tile Margin="0,2,0,0" CornerRadius="{DynamicResource R.Popup}" Background="{DynamicResource TileRaised}"
-                                    BorderBrush="{DynamicResource LineStrong}" BorderThickness="{DynamicResource HairlineEdge}" RenderOptions.ClearTypeHint="Enabled"
+                                    BorderBrush="{DynamicResource InputEdge}" BorderThickness="1.5" RenderOptions.ClearTypeHint="Enabled"
                                     MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
                                     MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                 <DockPanel>
@@ -1169,8 +1169,8 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ContextMenu">
                     <!-- flush under its button (no side margin), a step above the page: raised fill, strong edge, accent strip on top -->
-                    <c:Tile Margin="0,2,0,0" CornerRadius="{DynamicResource R.Popup}" Background="{DynamicResource TileRaised}" BorderBrush="{DynamicResource LineStrong}"
-                            BorderThickness="{DynamicResource HairlineEdge}" RenderOptions.ClearTypeHint="Enabled" MinWidth="162" MaxHeight="373">
+                    <c:Tile Margin="0,2,0,0" CornerRadius="{DynamicResource R.Popup}" Background="{DynamicResource TileRaised}" BorderBrush="{DynamicResource InputEdge}"
+                            BorderThickness="1.5" RenderOptions.ClearTypeHint="Enabled" MinWidth="162" MaxHeight="373">
                         <DockPanel>
                             <Border DockPanel.Dock="Top" Height="2" Background="{DynamicResource Accent}" />
                             <ScrollViewer CanContentScroll="False" VerticalScrollBarVisibility="Auto" Margin="3">
@@ -1221,8 +1221,8 @@
                         </c:Tile>
                         <Popup x:Name="PART_Popup" Placement="Right" IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}" AllowsTransparency="True"
                                Focusable="False" PopupAnimation="Fade" HorizontalOffset="2" VerticalOffset="-6">
-                            <c:Tile Margin="0" CornerRadius="{DynamicResource R.Popup}" Background="{DynamicResource TileRaised}" BorderBrush="{DynamicResource LineStrong}"
-                                    BorderThickness="{DynamicResource HairlineEdge}" RenderOptions.ClearTypeHint="Enabled" MinWidth="162" MaxHeight="373">
+                            <c:Tile Margin="0" CornerRadius="{DynamicResource R.Popup}" Background="{DynamicResource TileRaised}" BorderBrush="{DynamicResource InputEdge}"
+                                    BorderThickness="1.5" RenderOptions.ClearTypeHint="Enabled" MinWidth="162" MaxHeight="373">
                                 <DockPanel>
                                     <Border DockPanel.Dock="Top" Height="2" Background="{DynamicResource Accent}" />
                                     <ScrollViewer CanContentScroll="False" VerticalScrollBarVisibility="Auto" Margin="3">

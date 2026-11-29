@@ -258,6 +258,10 @@ internal static class CustomPalette
         p["GoldDeep"] = p["ApricotDeep"] = Light(warn, 0.2);
         p["GoldEdge"] = Dark(warn, 0.2);
         p["OnGold"] = M(Colors.Black, warn, 0.1);
+        p["Violet"] = Between(hi, bad);
+        p["VioletSoft"] = M(bg, p["Violet"], 0.16);
+        p["Steel"] = M(bg, text, 0.75);
+        p["SteelSoft"] = M(bg, text, 0.1);
         p["Danger"] = p["Meter5"] = bad;
         p["DangerSoft"] = M(bg, bad, 0.24);
         p["DangerDeep"] = Light(bad, 0.55);

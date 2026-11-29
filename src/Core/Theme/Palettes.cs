@@ -21,6 +21,7 @@ internal static class Palettes
         ["Coral"] = Hex("#FF6A3D"), ["CoralSoft"] = Hex("#2A0F07"), ["CoralDeep"] = Hex("#FF8C66"),
         ["Slate"] = Hex("#2EE6C8"), ["SlateSoft"] = Hex("#04211D"), ["SlateDeep"] = Hex("#5CF2D6"),
         ["Plum"] = Hex("#FF6A3D"), ["PlumSoft"] = Hex("#2A0F07"), ["PlumDeep"] = Hex("#FF8C66"),
+        ["Violet"] = Hex("#B18CFF"), ["VioletSoft"] = Hex("#1C1430"), ["Steel"] = Hex("#C9C9D2"), ["SteelSoft"] = Hex("#1E1E24"),
         ["Knob"] = Hex("#725863"),
         ["MeterTrack"] = Hex("#150A0F"), ["GridLine"] = Hex("#130C10"),
         ["Meter1"] = Hex("#DB156B"), ["Meter2"] = Hex("#DB156B"), ["Meter3"] = Hex("#DB156B"), ["Meter4"] = Hex("#FFB224"), ["Meter5"] = Hex("#FF4545"),

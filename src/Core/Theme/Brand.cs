@@ -76,12 +76,23 @@ internal static class Brand
 
     private static readonly int[] MarkSizes = { 16, 20, 24, 32, 40, 48, 64, 128, 256 };
 
-    private static readonly Dictionary<(int Size, Color Ink, Color Accent), BitmapSource> Marks = new();
+    private static readonly int[] BoldSizes = { 16, 20, 24, 32, 40 };
+
+    private static readonly Dictionary<(string File, Color Ink, Color Accent), BitmapSource> Marks = new();
 
     public static void Draw(DrawingContext dc, Rect tile, Color ink, Color accent, double pixelsPerDip)
     {
         if (Mark((int)Math.Ceiling(tile.Width * pixelsPerDip), ink, accent) is { } art)
             dc.DrawImage(art, tile);
+    }
+
+    public static void DrawBold(DrawingContext dc, Rect tile, Color ink, Color accent)
+    {
+        int devicePixels = (int)Math.Ceiling(tile.Width);
+        int size = BoldSizes.FirstOrDefault(s => s >= devicePixels);
+        var art = size > 0 ? Load($"{Name}-bold-{size}", ink, accent) : null;
+        if ((art ?? Mark(devicePixels, ink, accent)) is { } mark)
+            dc.DrawImage(mark, tile);
     }
 
     private static Rect? _inkBounds;
@@ -119,15 +130,20 @@ internal static class Brand
     internal static BitmapSource? Mark(int devicePixels, Color ink, Color accent)
     {
         int size = MarkSizes.FirstOrDefault(s => s >= devicePixels, MarkSizes[^1]);
+        return Load($"{Name}-{size}", ink, accent);
+    }
+
+    private static BitmapSource? Load(string file, Color ink, Color accent)
+    {
         lock (Marks)
         {
-            if (Marks.TryGetValue((size, ink, accent), out var cached)) return cached;
+            if (Marks.TryGetValue((file, ink, accent), out var cached)) return cached;
             try
             {
-                var source = new BitmapImage(new Uri($"pack://application:,,,/Core;component/Assets/Marks/{Name}-{size}.png"));
+                var source = new BitmapImage(new Uri($"pack://application:,,,/Core;component/Assets/Marks/{file}.png"));
                 var art = Tint(new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0), ink, accent);
                 art.Freeze();
-                return Marks[(size, ink, accent)] = art;
+                return Marks[(file, ink, accent)] = art;
             }
             catch (IOException)
             {

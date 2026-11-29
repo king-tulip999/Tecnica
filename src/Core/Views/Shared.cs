@@ -119,7 +119,7 @@ internal static class Ui
 
     public static Thickness TabRowMargin => new(0, 0, 0, 12);
 
-    public const double PanelSpacing = 19;
+    public const double PanelSpacing = 12;
 
     public const double TwoCardsFrom = 1120;
 

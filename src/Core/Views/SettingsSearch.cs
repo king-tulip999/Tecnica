@@ -32,7 +32,7 @@ internal static class SettingsIndex
 
     private static readonly HashSet<string> VelocitaOnly = new(StringComparer.Ordinal) { "settings.grr", "settings.simtools", "settings.overlaypage", "settings.statspage", "settings.storage" };
 
-    private static readonly HashSet<string> CromaticaOnly = new(StringComparer.Ordinal) { "settings.models" };
+    private static readonly HashSet<string> CromaticaOnly = new(StringComparer.Ordinal) { "settings.models", "settings.pctest" };
 
     public static IReadOnlyList<SearchEntry> All => _forApp ??= Entries.Where(e => e.Anchor is null || Fits(e.Anchor)).ToArray();
 
@@ -109,6 +109,8 @@ internal static class SettingsIndex
             "disk space cleanup clean free replays paints liveries trading paints recycle bin size"),
         new("3D car models", "Pick which cars' 3D models are downloaded to this PC, update them or delete them to free space.", "Settings", "settings", "settings.models",
             "3d car model models download glb space delete update"),
+        new("Test this PC", "Measure how smoothly the Livery Shop's 3D view runs, with and without Faster 3D.", "Settings", "settings", "settings.pctest",
+            "3d test benchmark fps speed smooth slow faster performance graphics"),
         new("What is PawnIO?", "The optional driver for CPU temperatures and motherboard fans: what it does, safety, removing it.", "Settings", "settings", "settings.pawnio", "pawnio driver kernel safe anti-cheat winring0 admin administrator uninstall"),
         new($"Reset {AppIdentity.Name}", "Back to defaults, as if freshly installed (a copy of your settings is kept).", "Settings", "settings", "settings.reset", "reset defaults factory start over clear wipe restore"),
         new($"Uninstall {AppIdentity.Name}", $"Delete {AppIdentity.Name}, its settings and everything it saved on this PC.", "Settings", "settings", "settings.uninstall", "uninstall remove delete app exe data appdata wipe clean"),

@@ -159,7 +159,7 @@ internal sealed class FansPage : UserControl, IPage, IScreenshotStates, ICancelE
         presetLine.SetResourceReference(Border.BackgroundProperty, "Line");
         _presetBar.VerticalAlignment = VerticalAlignment.Center;
         var barRow = new Grid();
-        barRow.SizeChanged += (_, e) => { if (e.WidthChanged) _fitPresets?.Invoke(); };
+        _presetBar.SizeChanged += (_, e) => { if (e.WidthChanged) _fitPresets?.Invoke(); };
         barRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         barRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         barRow.ColumnDefinitions.Add(new ColumnDefinition());

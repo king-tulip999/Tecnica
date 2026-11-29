@@ -382,6 +382,23 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
             $"While a game fills the screen or iRacing is open, {AppIdentity.Name}'s window draws without the graphics card the game keeps busy, and its animations pause, so pages open quickly mid-game. Back to normal when you leave the game.");
         Ui.Anchor(lightRow, "settings.light");
         section.Children.Add(lightRow);
+        if (AppIdentity.IsCromatica) BuildPcTest(section);
+    }
+
+    private void BuildPcTest(StackPanel section)
+    {
+        var test = new Button { Content = "Test this PC", Style = (Style)FindResource("PrimaryButton") };
+        test.Click += (_, _) =>
+        {
+            _window.GoTo(LiveryShop.LiveryShopPlugin.PageKey, null);
+            if (_window.PageFor(LiveryShop.LiveryShopPlugin.PageKey) is LiveryShop.LiveryShopPage shop) shop.RunPcTest();
+        };
+        string? last = LiveryShop.ViewStats.LastTest();
+        var row = Ui.SettingRow("Test this PC", last is null ? null : "Last test: " + last, test,
+            more: "Opens the Livery Shop's 3D view, turns the car for about 10 seconds and measures how smoothly it runs, with and without Faster 3D.");
+        Ui.Anchor(row, "settings.pctest");
+        section.Children.Add(Ui.Divider());
+        section.Children.Add(row);
     }
 
     private void BuildSensorRate(StackPanel section, PerformanceSettings p)

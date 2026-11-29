@@ -20,6 +20,7 @@ internal static class GlowPalettes
         ["Apricot"] = Hex("#D9865A"), ["ApricotSoft"] = Hex("#2A1D21"), ["ApricotDeep"] = Hex("#FFB088"),
         ["Coral"] = Hex("#FF6A3D"), ["CoralSoft"] = Hex("#30191D"), ["CoralDeep"] = Hex("#FF8C66"),
         ["Plum"] = Hex("#FF6A3D"), ["PlumSoft"] = Hex("#30191D"), ["PlumDeep"] = Hex("#FF8C66"),
+        ["Violet"] = Hex("#B18CFF"), ["VioletSoft"] = Hex("#231C38"), ["Steel"] = Hex("#C9C9D2"), ["SteelSoft"] = Hex("#24242C"),
         ["Knob"] = Hex("#66666F"),
         ["MeterTrack"] = Hex("#1C1C23"), ["GridLine"] = Hex("#18181E"),
         ["Meter4"] = Hex("#FF9F1C"), ["Meter5"] = Hex("#FF4545"),
