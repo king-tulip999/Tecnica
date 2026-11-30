@@ -76,23 +76,12 @@ internal static class Brand
 
     private static readonly int[] MarkSizes = { 16, 20, 24, 32, 40, 48, 64, 128, 256 };
 
-    private static readonly int[] BoldSizes = { 16, 20, 24, 32, 40 };
-
     private static readonly Dictionary<(string File, Color Ink, Color Accent), BitmapSource> Marks = new();
 
     public static void Draw(DrawingContext dc, Rect tile, Color ink, Color accent, double pixelsPerDip)
     {
         if (Mark((int)Math.Ceiling(tile.Width * pixelsPerDip), ink, accent) is { } art)
             dc.DrawImage(art, tile);
-    }
-
-    public static void DrawBold(DrawingContext dc, Rect tile, Color ink, Color accent)
-    {
-        int devicePixels = (int)Math.Ceiling(tile.Width);
-        int size = BoldSizes.FirstOrDefault(s => s >= devicePixels);
-        var art = size > 0 ? Load($"{Name}-bold-{size}", ink, accent) : null;
-        if ((art ?? Mark(devicePixels, ink, accent)) is { } mark)
-            dc.DrawImage(mark, tile);
     }
 
     private static Rect? _inkBounds;

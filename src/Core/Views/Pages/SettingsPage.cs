@@ -177,7 +177,7 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
     private async Task OpenModelsAsync()
     {
         var picker = new CarModelPicker(_app) { Height = 600 };
-        var close = new Button { Content = "Close", Style = Ui.Res<Style>("PrimaryButton"), IsDefault = true, IsCancel = true };
+        var close = new Button { Content = "Close", Style = Ui.Res<Style>("GhostButton"), IsDefault = true, IsCancel = true };
         close.Click += (_, _) => _window.CloseModal(false);
         var shown = _window.ShowModal(Ui.Dialog(_window, "3D car models", "", picker, new StackPanel { Children = { close } }, null, 1410));
         close.Focus();
