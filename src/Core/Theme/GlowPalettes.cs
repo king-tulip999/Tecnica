@@ -65,7 +65,7 @@ internal static class GlowPalettes
         ("GraphText", "#FF9CC4"), ("GraphSoft", "#310920"), ("ScrollThumbBrushDrag", "#AB1053"),
         ("BgGlow", "#150A10"));
 
-    public static readonly IReadOnlyDictionary<string, Color> Cromatica = With(Shared(),
+    public static readonly IReadOnlyDictionary<string, Color> Graphica = With(Shared(),
         ("Accent", "#FF7A1A"), ("AccentHover", "#FF9147"), ("AccentPressed", "#CC6215"), ("AccentEdge", "#FF7A1A"),
         ("AccentSoft", "#33190A"), ("AccentText", "#FFAA6B"),
         ("Hover", "#1D1D24"), ("HoverRaised", "#2A2A33"),

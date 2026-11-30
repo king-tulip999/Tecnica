@@ -13,6 +13,9 @@ internal static class PluginIds
     public const string SimRacing = "sim-racing";
     public const string SimRacingPage = "simracing";
     public const string RaceOverlayPage = "hud";
+    public const string SetupsPage = "setups";
+    public const string ControllerPage = "controller";
+    public static readonly string[] VelocitaPageOrder = { RaceOverlayPage, "stats", SetupsPage, ControllerPage, "grr", SimRacingPage };
     public const string WindowProfiles = "window-profiles";
     public const string WindowProfilesPage = "windows";
     public const string Displays = "displays";

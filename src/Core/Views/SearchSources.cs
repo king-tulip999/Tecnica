@@ -92,7 +92,7 @@ internal static class SearchSources
         foreach (var s in Pages.IracingControllerSection.SearchableSettings(app))
         {
             if (string.IsNullOrWhiteSpace(s.Def.Label)) continue;
-            yield return new SearchEntry(s.Def.Label, s.Def.Help, "iRacing Controller › " + s.SectionInfo.Name, "simracing", IracingAnchor,
+            yield return new SearchEntry(s.Def.Label, s.Def.Help, "iRacing Controller › " + s.SectionInfo.Name, "controller", IracingAnchor,
                 $"iracing setting ini {s.Key} {s.Def.Section} {Path.GetFileNameWithoutExtension(s.Def.File)}")
             {
                 Filter = s.Def.Label + " " + s.Key, Locate = s.Def.Label,

@@ -41,6 +41,7 @@ internal static class ToggleCards
             Child = body, Focusable = enabled, FocusVisualStyle = Ui.Res<Style>("FocusRing"), Cursor = enabled ? System.Windows.Input.Cursors.Hand : null,
             BorderThickness = Hairline.Edges(), Padding = new Thickness(10, 9, 10, 9), Background = Ui.Res<Brush>("SurfaceAlt"),
         };
+        tile.SetResourceReference(Border.CornerRadiusProperty, "R.Control");
         if (tip is not null) tile.ToolTip = tip;
         System.Windows.Automation.AutomationProperties.SetName(tile, title);
         void Apply()

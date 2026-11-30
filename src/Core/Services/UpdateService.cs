@@ -20,7 +20,7 @@ internal sealed partial class UpdateService
     internal static string RepositoryOf(AppKind kind) => Owner + "/" + kind switch
     {
         AppKind.Tecnica => "Tecnica",
-        AppKind.Cromatica => "Cromatica",
+        AppKind.Graphica => "Graphica",
         _ => "Velocita",
     };
 

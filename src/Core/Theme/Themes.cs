@@ -62,13 +62,13 @@ internal static class Themes
         CardEdge = Hairline, Outline = "InputEdge", Glow = true, GlowStrength = 1.0, CornerGlow = true, Exact = true,
     };
 
-    public static readonly ThemeSpec Cromatica = new()
+    public static readonly ThemeSpec Graphica = new()
     {
-        Id = AppTheme.Cromatica, Name = "Cromatica", Dark = true, Colors = GlowPalettes.Cromatica,
+        Id = AppTheme.Graphica, Name = "Graphica", Dark = true, Colors = GlowPalettes.Graphica,
         CardEdge = Hairline, Outline = "InputEdge", Glow = true, GlowStrength = 1.0, CornerGlow = true, Exact = true,
     };
 
-    public static ThemeSpec AppGlow => AppIdentity.Pick(Tecnica, Velocita, Cromatica);
+    public static ThemeSpec AppGlow => AppIdentity.Pick(Tecnica, Velocita, Graphica);
 
     public static string? SetAccent(string? hex)
     {

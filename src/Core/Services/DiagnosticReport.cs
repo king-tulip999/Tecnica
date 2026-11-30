@@ -134,7 +134,7 @@ internal static class DiagnosticReport
             sb.AppendLine();
         }
 
-        if (AppIdentity.IsCromatica)
+        if (AppIdentity.IsGraphica)
         {
             sb.AppendLine("## 3D view");
             foreach (string line in LiveryShop.ViewStats.ReportLines())

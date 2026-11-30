@@ -154,7 +154,7 @@ internal static class ReleaseNotes
     private static bool Relevant(Section section, AppKind app) =>
         section.Scope is not { } scope
         || scope.Contains(app)
-        || app == AppKind.Cromatica && scope.Contains(AppKind.Velocita) && section.Name.StartsWith("Livery Shop", StringComparison.OrdinalIgnoreCase);
+        || app == AppKind.Graphica && scope.Contains(AppKind.Velocita) && section.Name.StartsWith("Livery Shop", StringComparison.OrdinalIgnoreCase);
 
     private static List<NoteEntry> Sort(List<Section> sections)
     {

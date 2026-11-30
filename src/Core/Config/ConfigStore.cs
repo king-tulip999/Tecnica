@@ -191,6 +191,7 @@ public static class ConfigStore
         foreach (var key in config.Ui.PageSections.Where(p => string.IsNullOrWhiteSpace(p.Value)).Select(p => p.Key).ToList()) config.Ui.PageSections.Remove(key);
         MigrateHardwareMonitor(config);
         MigrateOverlayPage(config);
+        MigrateSimRacingPages(config);
         PanelSlot.MigrateToOrder(config.Fans.Layout);
         IgnoreCaseKeys(config);
         return config;
@@ -218,6 +219,26 @@ public static class ConfigStore
             config.Ui.PageSections.Remove(SimRacingPage);
             if (string.Equals(config.Ui.LastPage, SimRacingPage, StringComparison.OrdinalIgnoreCase)) config.Ui.LastPage = OverlayPage;
         }
+    }
+
+    private static void MigrateSimRacingPages(AppConfig config)
+    {
+        const string SimRacingPage = Plugins.PluginIds.SimRacingPage;
+        var ui = config.Ui;
+        if (ui.NavOrder.Contains(SimRacingPage, StringComparer.OrdinalIgnoreCase) && !ui.NavOrder.Contains(Plugins.PluginIds.SetupsPage, StringComparer.OrdinalIgnoreCase))
+        {
+            var order = Plugins.PluginIds.VelocitaPageOrder;
+            ui.NavOrder = order.Concat(ui.NavOrder.Where(k => !order.Contains(k, StringComparer.OrdinalIgnoreCase))).ToList();
+        }
+        string? moved = ui.PageSections.GetValueOrDefault(SimRacingPage) switch
+        {
+            { } s when s.Equals("setups", StringComparison.OrdinalIgnoreCase) => Plugins.PluginIds.SetupsPage,
+            { } s when s.Equals("iracing", StringComparison.OrdinalIgnoreCase) => Plugins.PluginIds.ControllerPage,
+            _ => null,
+        };
+        if (moved is null) return;
+        ui.PageSections.Remove(SimRacingPage);
+        if (string.Equals(ui.LastPage, SimRacingPage, StringComparison.OrdinalIgnoreCase)) ui.LastPage = moved;
     }
 
     private static void RemoveNullItems(AppConfig config)

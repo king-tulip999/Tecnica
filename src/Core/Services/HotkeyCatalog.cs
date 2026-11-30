@@ -56,7 +56,7 @@ internal static class HotkeyCatalog
                 var a = action;
                 string? locked = a.Binding.OnController ? "Set on a wheel or controller in iRacing" : null;
                 list.Add(new HotkeyEntry("iracing:" + a.Binding.Name, new[] { IracingGroup, a.Group }, a.Label, null, HotkeyOwner.Iracing,
-                    PluginIds.SimRacing, "simracing", "iracing:" + a.Binding.Name, () => a.Binding.OnController ? "Wheel / controller" : a.Binding.Key?.ToString(),
+                    PluginIds.SimRacing, PluginIds.ControllerPage, "iracing:" + a.Binding.Name, () => a.Binding.OnController ? "Wheel / controller" : a.Binding.Key?.ToString(),
                     hk => setIracing(a.Binding.Name, hk), Global: false, Default: a.Default?.ToString(), Locked: locked, Cluster: a.Cluster));
             }
         }

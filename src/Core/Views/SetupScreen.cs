@@ -1,10 +1,12 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Core.Controls;
 using Core.Grr;
 using Core.Services;
+using Core.SimRacing.Race;
 using Core.Theme;
 
 namespace Core.Views;
@@ -14,345 +16,459 @@ internal sealed class SetupScreen : UserControl
     private readonly AppServices _app;
     private readonly bool _firstRun;
     private readonly Action _done;
-    private readonly ScrollViewer _scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
-    private ResourceDictionary? _text;
+    private readonly Border _host = new();
     private StartupState? _startup;
-    private Core.Views.Pages.CarModelPicker? _models;
-    private FrameworkElement? _column;
+    private SetupModelPicker? _models;
+    private TextBlock? _finishText;
 
-    private const double ColumnWidth = 600, HeaderGap = 16, WordmarkHeight = 62, MarkGap = 16;
+    private const double PanelWidth = 340, FootHeight = 72, MarkHeight = 112, MarkTop = 150, WordHeight = 33;
 
     public SetupScreen(AppServices app, bool firstRun, Action done)
     {
         _app = app;
         _firstRun = firstRun;
-        FontSize = 13;
         _done = done;
-        Content = new Grid { Children = { new TopographyBackdrop(), _scroll } };
-        _scroll.ScrollChanged += (_, e) => { if (e.ViewportHeightChange != 0) FitColumn(); };
+        Content = new Grid { Children = { new TopographyBackdrop(), _host } };
         Loaded += (_, _) => { Unsubscribe(); ThemeManager.Changed += Build; };
         Unloaded += (_, _) => Unsubscribe();
         Build();
         _ = LoadStartupAsync();
-        if (firstRun) Loaded += FitWindowOnce;
     }
 
-    private void FitWindowOnce(object sender, RoutedEventArgs e)
-    {
-        Loaded -= FitWindowOnce;
-        Dispatcher.BeginInvoke(() =>
-        {
-            if (Window.GetWindow(this) is not { WindowState: WindowState.Normal } window || ScreenshotRunner.Active) return;
-            double extra = _scroll.ExtentHeight - _scroll.ViewportHeight;
-            if (extra <= 1) return;
-            var area = WorkAreaOf(window);
-            double height = Math.Min(area.Height, window.Height + extra + 8);
-            window.Height = height;
-            window.Top = area.Top + (area.Height - height) / 2;
-        }, System.Windows.Threading.DispatcherPriority.ContextIdle);
-    }
-
-    private static Rect WorkAreaOf(Window window)
-    {
-        var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
-        if (handle == IntPtr.Zero || PresentationSource.FromVisual(window)?.CompositionTarget is not { } target) return SystemParameters.WorkArea;
-        var px = System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
-        var m = target.TransformFromDevice;
-        var topLeft = m.Transform(new Point(px.Left, px.Top));
-        var bottomRight = m.Transform(new Point(px.Right, px.Bottom));
-        return new Rect(topLeft, bottomRight);
-    }
-
-    private void Unsubscribe()
-    {
-        ThemeManager.Changed -= Build;
-    }
+    private void Unsubscribe() => ThemeManager.Changed -= Build;
 
     private void Build()
     {
-        _text = LargerText();
-        using var scope = Ui.Scope(_text);
         Background = Ui.Res<Brush>("WindowBg");
-        if (AppIdentity.IsCromatica)
-        {
-            _scroll.Content = _column = CromaticaColumn();
-            Dispatcher.BeginInvoke(FitColumn, System.Windows.Threading.DispatcherPriority.Loaded);
-            return;
-        }
-        var column = new StackPanel { MaxWidth = AppIdentity.IsVelocita ? ColumnWidth * 2 + Ui.PanelSpacing : ColumnWidth, Margin = new Thickness(39, 28, 39, 28), VerticalAlignment = VerticalAlignment.Center };
-        column.Children.Add(Brand());
-        column.Children.Add(Sections());
-        column.Children.Add(Finish());
-        _scroll.Content = column;
+        var body = new Grid { LayoutTransform = new ScaleTransform(1 / WindowScale.Base, 1 / WindowScale.Base) };
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PanelWidth) });
+        body.ColumnDefinitions.Add(new ColumnDefinition());
+        body.RowDefinitions.Add(new RowDefinition());
+        body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(FootHeight) });
+        var panel = BrandPanel();
+        Grid.SetRowSpan(panel, 2);
+        body.Children.Add(panel);
+        var main = AppIdentity.IsGraphica ? GraphicaMain() : AppIdentity.IsVelocita ? VelocitaMain() : TecnicaMain();
+        Grid.SetColumn(main, 1);
+        body.Children.Add(main);
+        var foot = Footer();
+        Grid.SetColumn(foot, 1);
+        Grid.SetRow(foot, 1);
+        body.Children.Add(foot);
+        _host.Child = body;
     }
 
-    private const double CromaticaMinHeight = 620;
+    private static Color ColorOf(string key) => Ui.Res<Brush>(key) is SolidColorBrush brush ? brush.Color : Colors.Transparent;
 
-    private void FitColumn()
+    private static Brush Faded(string key, double opacity)
     {
-        if (_column is null || _scroll.ViewportHeight <= 0) return;
-        _column.Height = Math.Max(CromaticaMinHeight, _scroll.ViewportHeight - _column.Margin.Top - _column.Margin.Bottom);
+        var brush = new SolidColorBrush(ColorOf(key)) { Opacity = opacity };
+        brush.Freeze();
+        return brush;
     }
 
-    private FrameworkElement CromaticaColumn()
-    {
-        var grid = new Grid { MaxWidth = ColumnWidth * 2 + Ui.PanelSpacing, Margin = new Thickness(39, 28, 39, 28), VerticalAlignment = VerticalAlignment.Top };
-        foreach (var height in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
-            grid.RowDefinitions.Add(new RowDefinition { Height = height });
-        var start = Section("Start", "Everything here can be changed later in Settings.", StartOptions(wide: true), inline: true);
-        if (_models is null) _models = new Core.Views.Pages.CarModelPicker(_app, setup: true);
-        else if (_models.Parent is Panel old) old.Children.Remove(_models);
-        var models = Section("3D car models", "Tick the cars you paint. You can get the rest later.", _models, inline: true);
-        models.Margin = new Thickness(0);
-        var parts = new[] { Brand(), start, models, Finish() };
-        for (int i = 0; i < parts.Length; i++)
-        {
-            Grid.SetRow(parts[i], i);
-            grid.Children.Add(parts[i]);
-        }
-        return grid;
-    }
+    private static Color Blend(Color a, Color b, double share) => Color.FromArgb(255,
+        (byte)Math.Round(a.R * share + b.R * (1 - share)), (byte)Math.Round(a.G * share + b.G * (1 - share)), (byte)Math.Round(a.B * share + b.B * (1 - share)));
 
-    private static ResourceDictionary LargerText()
+    private FrameworkElement BrandPanel()
     {
-        var styles = new ResourceDictionary();
-        foreach (var (key, size) in new[] { ("Body", 14.0), ("Muted", 14.0), ("Caption", 13.0), ("H3", 14.5), ("Eyebrow", 13.0) })
-        {
-            var style = new Style(typeof(TextBlock), (Style)Application.Current.FindResource(key));
-            style.Setters.Add(new Setter(TextBlock.FontSizeProperty, size));
-            styles[key] = style;
-        }
-        return styles;
-    }
-
-    private FrameworkElement Brand()
-    {
-        var word = new WordmarkText { SkipLead = true };
-        Ui.FitWordmark(word, WordmarkHeight);
-        var mark = new BrandMark { Trimmed = true, Height = WordmarkHeight * WordmarkText.InkScale, Margin = new Thickness(0, 0, MarkGap, 0), VerticalAlignment = VerticalAlignment.Center };
+        var top = new StackPanel { Margin = new Thickness(0, MarkTop, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
+        var mark = new BrandMark { Trimmed = true, Height = MarkHeight, HorizontalAlignment = HorizontalAlignment.Center };
         mark.SetResourceReference(BrandMark.ForegroundProperty, "LogoFg");
         mark.SetResourceReference(BrandMark.AccentProperty, "LogoAccent");
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Children = { mark, word } };
-        var logo = new Border { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(16, 6, 16, 12), Child = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = row } };
-        return new StackPanel { Margin = new Thickness(0, 0, 0, HeaderGap), Children = { logo, new DividerLine() } };
+        top.Children.Add(mark);
+        var word = new WordmarkText();
+        Ui.FitWordmark(word, WordHeight);
+        word.HorizontalAlignment = HorizontalAlignment.Center;
+        word.Margin = new Thickness(0, 22, 0, 0);
+        top.Children.Add(word);
+        top.Children.Add(new DividerLine { Margin = new Thickness(0, 8, 0, 0) });
+
+        var bottom = new StackPanel();
+        if (AppIdentity.IsTecnica && _app.IsAdmin)
+        {
+            var shield = new Icon { Data = Ui.Res<Geometry>("I.Shield"), Width = 15, Height = 15, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0) };
+            shield.SetResourceReference(Control.ForegroundProperty, "AccentText");
+            var admin = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10), Children = { shield, Label("Runs as administrator", 12, "AccentText", FontWeights.SemiBold) } };
+            bottom.Children.Add(admin);
+        }
+        bottom.Children.Add(Label("Version " + UpdateService.Show(UpdateService.Current), 12, "TextFaint"));
+        DockPanel.SetDock(bottom, Dock.Bottom);
+
+        var face = new Border
+        {
+            Padding = new Thickness(36, 48, 36, 48), BorderThickness = new Thickness(0, 0, Hairline.Width, 0),
+            Background = new LinearGradientBrush(Blend(ColorOf("AccentSoft"), ColorOf("Bg"), 0.6), ColorOf("SurfaceAlt"), 90),
+            Child = new DockPanel { LastChildFill = true, Children = { bottom, top } },
+        };
+        face.SetResourceReference(Border.BorderBrushProperty, "Line");
+        return face;
     }
 
-    private FrameworkElement Finish()
+    private FrameworkElement Footer()
     {
-        string label = _firstRun ? "Get started" : "Done";
+        bool graphica = AppIdentity.IsGraphica;
+        var foot = new DockPanel { LastChildFill = false };
+        var face = new Border
+        {
+            Child = foot, BorderThickness = new Thickness(0, Hairline.Width, 0, 0), Padding = new Thickness(graphica ? 32 : 40, 0, graphica ? 32 : 40, 0),
+            Background = Faded("SurfaceAlt", 0.82),
+        };
+        face.SetResourceReference(Border.BorderBrushProperty, "Line");
+        _finishText = new TextBlock { FontSize = 14.5, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
         var finish = new Button
         {
-            Style = Ui.Res<Style>("PrimaryButton"), Content = Compact(new TextBlock { Text = label, FontSize = 15.5 }), IsDefault = true, MinWidth = 200,
-            HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(0, Ui.PanelSpacing, 0, 0),
+            Style = Ui.Res<Style>("PrimaryButton"), Content = _finishText, IsDefault = true, Height = 36, MinWidth = 0,
+            Padding = new Thickness(40, 0, 40, 0), VerticalAlignment = VerticalAlignment.Center,
         };
-        System.Windows.Automation.AutomationProperties.SetName(finish, label);
         finish.Click += (_, _) =>
         {
             _models?.DownloadPicked();
             _done();
         };
-        return finish;
-    }
-
-    private FrameworkElement Sections()
-    {
-        var start = Section("Start", "Everything here can be changed later in Settings.", StartOptions(), inline: true);
-        if (AppIdentity.IsTecnica)
+        DockPanel.SetDock(finish, Dock.Right);
+        foot.Children.Add(finish);
+        if (graphica && _models is not null)
         {
-            var hardware = Section("Hardware", null, HardwareOptions());
-            hardware.Margin = new Thickness(0);
-            return new StackPanel { Children = { start, hardware } };
+            var all = _models.AllButton;
+            all.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(all, Dock.Left);
+            foot.Children.Add(all);
         }
-        start.Margin = new Thickness(0);
-        var right = new DockPanel { LastChildFill = true };
-        right.Children.Add(Section("iRacing", null, IracingOptions()));
-        foreach (UIElement card in right.Children) DockPanel.SetDock(card, Dock.Top);
-        ((FrameworkElement)right.Children[^1]).Margin = new Thickness(0);
-        var cards = new Grid();
-        cards.ColumnDefinitions.Add(new ColumnDefinition());
-        cards.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Ui.PanelSpacing) });
-        cards.ColumnDefinitions.Add(new ColumnDefinition());
-        start.VerticalAlignment = right.VerticalAlignment = VerticalAlignment.Stretch;
-        Grid.SetColumn(right, 2);
-        cards.Children.Add(start);
-        cards.Children.Add(right);
-        return cards;
-    }
-
-    private FrameworkElement IracingOptions()
-    {
-        var rows = new StackPanel();
-        var grr = _app.Config.Grr;
-        Add(rows, "GRR League page", "Your league's next race, standings, results and schedule.", grr.ShowPage, true, on =>
+        else if (!graphica)
         {
-            grr.ShowPage = on;
-            _app.Save();
-            _app.Plugins.RaiseChanged();
-        });
-        var sim = _app.Config.SimRacing;
-        Add(rows, "Sim Racing Tools page", "FOV, iRacing controls, setups and companion apps.", sim.ShowPage, true, on =>
-        {
-            sim.ShowPage = on;
-            _app.Save();
-            _app.Plugins.RaiseChanged();
-        });
-        Add(rows, "iRacing Overlay page", "Widgets drawn over iRacing: standings, relative, fuel, inputs and more.", sim.Hud.ShowPage, true, on =>
-        {
-            sim.Hud.ShowPage = on;
-            _app.Save();
-            _app.Plugins.RaiseChanged();
-        });
-        var stats = _app.Config.SessionStats;
-        Add(rows, "Session Stats page", "Your laps, sessions and pace from iRacing.", stats.ShowPage, true, on =>
-        {
-            stats.ShowPage = on;
-            _app.Save();
-            _app.Plugins.RaiseChanged();
-        });
-        return rows;
-    }
-
-    private FrameworkElement HardwareOptions()
-    {
-        var rows = new StackPanel();
-        var state = _app.Hardware.PawnIoState;
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(Compact(new TextBlock { Text = "Hardware driver", FontSize = 14 }));
-        text.Children.Add(new TextBlock
-        {
-            Text = state == Hardware.PawnIoState.Installed ? "PawnIO is installed." : "PawnIO is needed for fan control and some temperatures.",
-            Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.Wrap,
-        });
-        var row = new DockPanel { Margin = new Thickness(2, 0, 0, 0) };
-        if (state == Hardware.PawnIoState.Missing)
-        {
-            var install = new Button { Content = "Install PawnIO", Style = Ui.Res<Style>("GhostButton"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
-            install.Click += (_, _) => Core.Views.Pages.SettingsPage.InstallPawnIo(_app, install);
-            DockPanel.SetDock(install, Dock.Right);
-            row.Children.Add(install);
+            var note = Label("Everything here can be changed later in Settings.", 12.5, "TextMuted");
+            note.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(note, Dock.Left);
+            foot.Children.Add(note);
         }
-        row.Children.Add(text);
-        rows.Children.Add(row);
-        return rows;
+        FinishLabel();
+        return face;
     }
 
-    private static void Add(StackPanel rows, string title, string caption, bool on, bool enabled, Action<bool> changed)
+    private void FinishLabel()
     {
-        var tile = ToggleCards.Choice(title, caption, on, enabled, changed);
-        tile.Margin = new Thickness(0, rows.Children.Count == 0 ? 0 : 6, 0, 0);
-        rows.Children.Add(tile);
+        if (_finishText is null) return;
+        _finishText.Text = !_firstRun ? "Done" : _models is { HasPicks: true } ? "Download and open app" : "Open app";
+        System.Windows.Automation.AutomationProperties.SetName((DependencyObject)_finishText.Parent ?? _finishText, _finishText.Text);
     }
 
-    private static TextBlock Compact(TextBlock text) => ToggleCards.Strong(text);
-
-    private static FrameworkElement Section(string title, string? text, UIElement body, bool inline = false)
+    private static TextBlock Label(string text, double size, string brush, FontWeight? weight = null)
     {
-        var stack = new DockPanel();
-        var head = new DockPanel { LastChildFill = inline, Margin = new Thickness(0, 0, 0, text is null || inline ? 10 : 3) };
-        var heading = Compact(new TextBlock { Text = title, Style = Ui.Res<Style>("H2"), VerticalAlignment = VerticalAlignment.Center });
-        DockPanel.SetDock(heading, Dock.Left);
-        head.Children.Add(heading);
-        if (inline && text is not null)
-            head.Children.Add(TextFit.TipWhenTrimmed(new TextBlock
-            {
-                Text = text, Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis,
-                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 2, 12, 0),
-            }));
-        DockPanel.SetDock(head, Dock.Top);
-        stack.Children.Add(head);
-        if (!inline && text is not null)
+        var block = new TextBlock { Text = text, FontSize = size, FontWeight = weight ?? FontWeights.Normal, TextWrapping = TextWrapping.Wrap };
+        block.SetResourceReference(TextBlock.ForegroundProperty, brush);
+        return block;
+    }
+
+    private static TextBlock Heading(string text, double size = 16) => Label(text, size, "Heading", FontWeights.SemiBold);
+
+    private FrameworkElement TecnicaMain()
+    {
+        var start = new StackPanel();
+        start.Children.Add(Spaced(Heading("Start"), 14));
+        start.Children.Add(Spaced(InstallFolder(well: true), 10));
+        foreach (var option in StartOptions(brief: false))
+            start.Children.Add(Spaced(Option(option, new Thickness(14, 11, 14, 11), 14, top: false), 10));
+        ((FrameworkElement)start.Children[^1]).Margin = new Thickness(0);
+        var hardware = new StackPanel { Margin = new Thickness(0, 30, 0, 0) };
+        hardware.Children.Add(Spaced(Heading("Hardware"), 14));
+        hardware.Children.Add(HardwareCard());
+        return new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(72, 40, 72, 40), Children = { start, hardware } };
+    }
+
+    private FrameworkElement VelocitaMain()
+    {
+        var start = new StackPanel();
+        start.Children.Add(Spaced(Heading("Start"), 14));
+        start.Children.Add(Spaced(InstallFolder(well: false), 10));
+        start.Children.Add(Columns(StartOptions(brief: true).Select(o => Option(o, new Thickness(14, 11, 14, 11), 14, top: true)), 3, 10));
+
+        var pages = new StackPanel { Margin = new Thickness(0, 28, 0, 0) };
+        var count = Label("", 12, "TextFaint");
+        count.VerticalAlignment = VerticalAlignment.Bottom;
+        count.Margin = new Thickness(12, 0, 0, 2);
+        var options = PageOptions();
+        void Count() => count.Text = RaceFormat.Count(options.Count(o => o.On()), "page") + " in the title bar";
+        foreach (var option in options)
         {
-            var caption = new TextBlock { Text = text, Style = Ui.Res<Style>("Caption"), Margin = new Thickness(0, 0, 0, 10) };
-            DockPanel.SetDock(caption, Dock.Top);
-            stack.Children.Add(caption);
+            var change = option.Changed;
+            option.Changed = on => { change(on); Count(); };
         }
-        stack.Children.Add(body);
-        return new Tile { Style = Ui.Res<Style>("Card"), Padding = new Thickness(16, 13, 16, 13), Margin = new Thickness(0, 0, 0, Ui.PanelSpacing), Child = stack };
+        Count();
+        pages.Children.Add(Spaced(new StackPanel { Orientation = Orientation.Horizontal, Children = { Heading("Pages"), count } }, 14));
+        pages.Children.Add(Columns(options.Select(o => Option(o, new Thickness(14, 12, 14, 12), 14, top: true)), 2, 10));
+        return new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(56, 36, 56, 36), Children = { start, pages } };
     }
 
-    private FrameworkElement StartOptions(bool wide = false)
+    private FrameworkElement GraphicaMain()
+    {
+        if (_models is null)
+        {
+            _models = new SetupModelPicker(_app);
+            _models.PicksChanged += FinishLabel;
+        }
+        else if (_models.Parent is Panel old) old.Children.Remove(_models);
+        var main = new DockPanel { LastChildFill = true, Margin = new Thickness(32, 36, 32, 18) };
+        var start = new StackPanel();
+        start.Children.Add(Spaced(Heading("Start"), 12));
+        start.Children.Add(Spaced(InstallFolder(well: false, compact: true), 8));
+        start.Children.Add(Columns(StartOptions(brief: true).Select(o => Option(o, new Thickness(12, 9, 12, 9), 13.5, top: true)), 3, 8));
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 22, 0, 12) };
+        head.Children.Add(Heading("3D car models", 20));
+        var caption = Label("Tick the cars you paint. You can get the rest later.", 12.5, "TextMuted");
+        caption.Margin = new Thickness(14, 0, 0, 2);
+        caption.VerticalAlignment = VerticalAlignment.Bottom;
+        head.Children.Add(caption);
+        start.Children.Add(head);
+        DockPanel.SetDock(start, Dock.Top);
+        main.Children.Add(start);
+        main.Children.Add(_models);
+        return main;
+    }
+
+    private static FrameworkElement Spaced(FrameworkElement element, double below)
+    {
+        element.Margin = new Thickness(0, 0, 0, below);
+        return element;
+    }
+
+    private static Grid Columns(IEnumerable<FrameworkElement> items, int columns, double gap)
+    {
+        var grid = new Grid();
+        var list = items.ToList();
+        for (int c = 0; c < columns; c++)
+        {
+            if (c > 0) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(gap) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition());
+        }
+        int rows = (list.Count + columns - 1) / columns;
+        for (int r = 0; r < rows; r++)
+        {
+            if (r > 0) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(gap) });
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        }
+        for (int i = 0; i < list.Count; i++)
+        {
+            Grid.SetColumn(list[i], i % columns * 2);
+            Grid.SetRow(list[i], i / columns * 2);
+            grid.Children.Add(list[i]);
+        }
+        return grid;
+    }
+
+    private sealed class Choice(string title, string caption, Func<bool> on, bool enabled, Action<bool> changed)
+    {
+        public string Title { get; } = title;
+        public string Caption { get; } = caption;
+        public Func<bool> On { get; } = on;
+        public bool Enabled { get; } = enabled;
+        public Action<bool> Changed { get; set; } = changed;
+    }
+
+    private List<Choice> StartOptions(bool brief)
     {
         var u = _app.Config.Ui;
-        var rows = new StackPanel();
-        if (!wide) rows.Children.Add(InstallFolder());
-        Option("Start with Windows", _app.Demo ? "Not in demo mode." : $"{AppIdentity.Name} opens when you sign in.", _startup?.Enabled == true, !_app.Demo && _startup is not null, on => _ = SetStartupAsync(on));
-        Option("Start in background", "Opens in the tray.", u.StartMinimized, true, on => { u.StartMinimized = on; _app.Save(); });
-        Option("Close in background", $"The close button hides {AppIdentity.Name} to the tray.", u.CloseToTray, true, on => { u.CloseToTray = on; _app.Save(); });
-        if (wide)
-        {
-            var tiles = new Grid();
-            rows.Children.Insert(0, InstallFolder());
-            var options = rows.Children.Cast<FrameworkElement>().ToList();
-            rows.Children.Clear();
-            for (int i = 0; i < options.Count; i++)
-            {
-                if (i > 0) tiles.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
-                tiles.ColumnDefinitions.Add(new ColumnDefinition());
-                options[i].Margin = new Thickness(0);
-                Grid.SetColumn(options[i], i * 2);
-                tiles.Children.Add(options[i]);
-            }
-            rows.Children.Add(tiles);
-            return rows;
-        }
-        return rows;
-
-        void Option(string title, string caption, bool on, bool enabled, Action<bool> changed) => Add(rows, title, caption, on, enabled, changed);
+        string name = AppIdentity.Name;
+        return
+        [
+            new("Start with Windows", _app.Demo ? "Not in demo mode." : brief ? "Opens when you sign in." : $"{name} opens when you sign in.",
+                () => _startup?.Enabled == true, !_app.Demo && _startup is not null, on => _ = SetStartupAsync(on)),
+            new("Start in background", "Opens in the tray.", () => u.StartMinimized, true, on => { u.StartMinimized = on; _app.Save(); }),
+            new("Close in background", brief ? "Close hides it to the tray." : $"The close button hides {name} to the tray.", () => u.CloseToTray, true, on => { u.CloseToTray = on; _app.Save(); }),
+        ];
     }
 
-    private FrameworkElement InstallFolder()
+    private List<Choice> PageOptions()
+    {
+        var grr = _app.Config.Grr;
+        var sim = _app.Config.SimRacing;
+        var stats = _app.Config.SessionStats;
+        Action<bool> Set(Action<bool> apply) => on =>
+        {
+            apply(on);
+            _app.Save();
+            _app.Plugins.RaiseChanged();
+        };
+        return
+        [
+            new("iRacing Overlay", "Widgets drawn over iRacing: standings, relative, fuel, inputs and more.", () => sim.Hud.ShowPage, true, Set(on => sim.Hud.ShowPage = on)),
+            new("Session Stats", "Your laps, sessions and pace from iRacing.", () => stats.ShowPage, true, Set(on => stats.ShowPage = on)),
+            new("Setup Manager", "Your car setups by car: find, rename, import and share them.", () => sim.Setups.ShowPage, true, Set(on => sim.Setups.ShowPage = on)),
+            new("iRacing Controller", "Every iRacing setting explained, keybinds, a health check and backups.", () => sim.IracingController.ShowPage, true, Set(on => sim.IracingController.ShowPage = on)),
+            new("Sim Racing Tools", "FOV calculator and companion apps.", () => sim.ShowPage, true, Set(on => sim.ShowPage = on)),
+            new("GRR League", "Your league’s next race, standings, results and schedule.", () => grr.ShowPage, true, Set(on => grr.ShowPage = on)),
+        ];
+    }
+
+    private static Border Option(Choice choice, Thickness padding, double titleSize, bool top)
+    {
+        bool on = choice.On();
+        bool enabled = choice.Enabled;
+        var lamp = new Lamp { VerticalAlignment = top ? VerticalAlignment.Top : VerticalAlignment.Center, Margin = new Thickness(0, top ? 1 : 0, 12, 0) };
+        DockPanel.SetDock(lamp, Dock.Left);
+        var title = Label(choice.Title, titleSize, "Heading", FontWeights.SemiBold);
+        title.TextWrapping = TextWrapping.NoWrap;
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        TextFit.TipWhenTrimmed(title);
+        var caption = Label(choice.Caption, 12, "TextMuted");
+        caption.Margin = new Thickness(0, 2, 0, 0);
+        var text = new StackPanel { VerticalAlignment = top ? VerticalAlignment.Top : VerticalAlignment.Center, Children = { title, caption } };
+        var tile = new Border
+        {
+            Child = new DockPanel { LastChildFill = true, Children = { lamp, text } }, Padding = padding, BorderThickness = new Thickness(Hairline.Width),
+            Focusable = enabled, FocusVisualStyle = Ui.Res<Style>("FocusRing"), Cursor = enabled ? Cursors.Hand : null,
+        };
+        tile.SetResourceReference(Border.BackgroundProperty, "SurfaceAlt");
+        tile.SetResourceReference(Border.CornerRadiusProperty, "R.Control");
+        System.Windows.Automation.AutomationProperties.SetName(tile, choice.Title);
+        void Apply()
+        {
+            tile.SetResourceReference(Border.BorderBrushProperty, enabled && tile.IsMouseOver ? "LineStrong" : "Line");
+            lamp.On = on && enabled;
+            lamp.Hot = enabled && tile.IsMouseOver;
+            text.Opacity = enabled ? 1 : 0.45;
+            System.Windows.Automation.AutomationProperties.SetItemStatus(tile, on ? "On" : "Off");
+        }
+        void Flip()
+        {
+            on = !on;
+            Apply();
+            choice.Changed(on);
+        }
+        Apply();
+        tile.MouseEnter += (_, _) => Apply();
+        tile.MouseLeave += (_, _) => Apply();
+        tile.MouseLeftButtonUp += (_, e) =>
+        {
+            if (!enabled || e.Handled) return;
+            e.Handled = true;
+            Flip();
+        };
+        tile.KeyDown += (_, e) =>
+        {
+            if (!enabled || e.Key is not (Key.Space or Key.Enter)) return;
+            e.Handled = true;
+            Flip();
+        };
+        return tile;
+    }
+
+    private static Border IconWell(string icon, double size, string ink)
+    {
+        var glyph = new Icon { Data = Ui.Res<Geometry>(icon), Width = size / 2, Height = size / 2, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        glyph.SetResourceReference(Control.ForegroundProperty, ink);
+        var well = new Border { Width = size, Height = size, BorderThickness = new Thickness(Hairline.Width), Child = glyph, VerticalAlignment = VerticalAlignment.Center };
+        well.SetResourceReference(Border.CornerRadiusProperty, "R.Control");
+        return well;
+    }
+
+    private FrameworkElement HardwareCard()
+    {
+        var state = _app.Hardware.PawnIoState;
+        bool installed = state == Hardware.PawnIoState.Installed;
+        var well = IconWell("I.Cpu", 36, "TextMuted");
+        well.SetResourceReference(Border.BackgroundProperty, "TileRaised");
+        well.SetResourceReference(Border.BorderBrushProperty, "Line");
+        well.Margin = new Thickness(0, 0, 12, 0);
+        DockPanel.SetDock(well, Dock.Left);
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(Label("Hardware driver", 14, "Heading", FontWeights.SemiBold));
+        var caption = Label(installed ? "PawnIO is installed." : "PawnIO is needed for fan control and some temperatures.", 12, "TextMuted");
+        caption.Margin = new Thickness(0, 2, 0, 0);
+        text.Children.Add(caption);
+        FrameworkElement trailing;
+        if (installed) trailing = Status("Installed", "Sage");
+        else
+        {
+            var install = GhostButton("Install PawnIO");
+            install.Click += (_, _) => Core.Views.Pages.SettingsPage.InstallPawnIo(_app, install);
+            trailing = install;
+        }
+        trailing.VerticalAlignment = VerticalAlignment.Center;
+        trailing.Margin = new Thickness(12, 0, 0, 0);
+        DockPanel.SetDock(trailing, Dock.Right);
+        var row = new DockPanel { LastChildFill = true, Margin = new Thickness(14, 11, 14, 11), Children = { well, trailing, text } };
+
+        var list = new StackPanel();
+        var eyebrow = Ui.SubHeader("What works right away", true);
+        eyebrow.FontSize = 12;
+        eyebrow.Margin = new Thickness(0, 0, 0, 8);
+        list.Children.Add(eyebrow);
+        foreach (var (name, ready) in new[] { ("Displays, window placement and audio", true), ("Fan control", installed), ("Some temperatures", installed) })
+        {
+            var line = new DockPanel { LastChildFill = true, Margin = new Thickness(0, list.Children.Count > 1 ? 8 : 0, 0, 0) };
+            var status = Status(ready ? "Ready" : "Needs PawnIO", ready ? "Sage" : "Warn");
+            DockPanel.SetDock(status, Dock.Right);
+            line.Children.Add(status);
+            line.Children.Add(Label(name, 13.5, "Text"));
+            list.Children.Add(line);
+        }
+        var lower = new Border { Child = list, Padding = new Thickness(16, 12, 16, 14), BorderThickness = new Thickness(0, Hairline.Width, 0, 0) };
+        lower.SetResourceReference(Border.BackgroundProperty, "Panel");
+        lower.SetResourceReference(Border.BorderBrushProperty, "Line");
+
+        var card = new Border { BorderThickness = new Thickness(Hairline.Width), ClipToBounds = true, Child = new StackPanel { Children = { row, lower } } };
+        card.SetResourceReference(Border.BackgroundProperty, "SurfaceAlt");
+        card.SetResourceReference(Border.BorderBrushProperty, "Line");
+        card.SetResourceReference(Border.CornerRadiusProperty, "R.Control");
+        return card;
+    }
+
+    private static FrameworkElement Status(string text, string tone)
+    {
+        var dot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0) };
+        dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, tone);
+        var label = Label(text, 12, tone + "Deep", FontWeights.SemiBold);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        return new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { dot, label } };
+    }
+
+    internal static Button GhostButton(string text)
+    {
+        var button = new Button
+        {
+            Style = Ui.Res<Style>("GhostButton"), Height = 28, Padding = new Thickness(14, 0, 14, 0),
+            Content = new TextBlock { Text = text, FontSize = 12.5, FontWeight = FontWeights.SemiBold },
+        };
+        System.Windows.Automation.AutomationProperties.SetName(button, text);
+        return button;
+    }
+
+    private FrameworkElement InstallFolder(bool well, bool compact = false)
     {
         string? exe = Environment.ProcessPath;
         string here = exe is null ? "" : Path.GetDirectoryName(exe) ?? "";
         bool canMove = !_app.Demo && exe is not null && UpdateService.CanSelfInstall;
-        var path = TextFit.TipWhenTrimmed(new TextBlock
-        {
-            Text = _app.Demo ? "Not in demo mode." : here, Style = Ui.Res<Style>("Caption"),
-            TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 0, 0),
-        });
-        var label = Compact(new TextBlock { Text = "Install folder" });
-        var move = new Button { Content = "Move…", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), IsEnabled = canMove };
-        move.Click += async (_, _) =>
-        {
-            if (exe is null || !External.Allowed("folder dialog")) return;
-            var dialog = new Microsoft.Win32.OpenFolderDialog { Title = $"Where to install {AppIdentity.Name}", InitialDirectory = Path.GetDirectoryName(AppHome.Folder) };
-            if (dialog.ShowDialog() != true) return;
-            string folder = AppHome.InstallFolderFor(dialog.FolderName);
-            if (AppHome.PassesThrough(folder))
-            {
-                _app.Notify("Pick another folder", "Downloads and temporary folders get cleaned up.", NoticeKind.Warning);
-                return;
-            }
-            if (!External.Allowed($"move {AppIdentity.Name}")) return;
-            move.IsEnabled = false;
-            move.Content = "Moving…";
-            string? target = null, failure = null;
-            await Task.Run(() =>
-            {
-                try { target = AppHome.Move(folder); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failure = ex.Message; }
-            });
-            if (target is null)
-            {
-                _app.Notify($"Couldn't move {AppIdentity.Name}", failure ?? "", NoticeKind.Warning);
-                move.Content = "Move…";
-                move.IsEnabled = true;
-                return;
-            }
-            _app.Save();
-            await AppHome.OpenMoved(target, exe);
-        };
+        var path = Label(_app.Demo ? "Not in demo mode." : here, 12, "Text");
+        path.TextWrapping = TextWrapping.NoWrap;
+        path.TextTrimming = TextTrimming.CharacterEllipsis;
+        path.Margin = new Thickness(0, 2, 0, 0);
+        TextFit.TipWhenTrimmed(path);
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Label("Install folder", compact ? 13.5 : 14, "Heading", FontWeights.SemiBold), path } };
+        var move = GhostButton("Move…");
+        move.IsEnabled = canMove;
+        move.VerticalAlignment = VerticalAlignment.Center;
+        move.Margin = new Thickness(12, 0, 0, 0);
+        move.Click += async (_, _) => await MoveAsync(move, exe);
         DockPanel.SetDock(move, Dock.Right);
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { label, path } };
-        label.Style = Ui.Res<Style>("H3");
-        label.FontSize = 15.5;
-        path.Margin = new Thickness(0, 3, 0, 0);
-        path.SetResourceReference(TextBlock.ForegroundProperty, "Text");
+        FrameworkElement icon;
+        if (well)
+        {
+            var box = IconWell("I.Folder", 36, "AccentText");
+            box.Background = Faded("Bg", 0.25);
+            box.BorderBrush = Faded("Accent", 0.35);
+            icon = box;
+        }
+        else icon = new Icon { Data = Ui.Res<Geometry>("I.Folder"), Width = compact ? 16 : 18, Height = compact ? 16 : 18, VerticalAlignment = VerticalAlignment.Center };
+        if (icon is Icon plain) plain.SetResourceReference(Control.ForegroundProperty, "AccentText");
+        icon.Margin = new Thickness(0, 0, well ? 12 : 10, 0);
+        DockPanel.SetDock(icon, Dock.Left);
         var face = new Border
         {
-            Child = new DockPanel { Children = { move, text } }, BorderThickness = Hairline.Edges(), Padding = new Thickness(10, 9, 10, 9),
-            Cursor = canMove ? System.Windows.Input.Cursors.Hand : null,
+            Child = new DockPanel { LastChildFill = true, Children = { icon, move, text } }, BorderThickness = new Thickness(Hairline.Width),
+            Padding = compact ? new Thickness(14, 7, 8, 7) : new Thickness(14, 11, 14, 11), Cursor = canMove ? Cursors.Hand : null,
         };
+        face.SetResourceReference(Border.CornerRadiusProperty, "R.Control");
         face.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
         face.SetResourceReference(Border.BorderBrushProperty, "Accent");
         System.Windows.Automation.AutomationProperties.SetName(face, "Install folder");
@@ -363,6 +479,37 @@ internal sealed class SetupScreen : UserControl
             move.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, move));
         };
         return face;
+    }
+
+    private async Task MoveAsync(Button move, string? exe)
+    {
+        if (exe is null || !External.Allowed("folder dialog")) return;
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = $"Where to install {AppIdentity.Name}", InitialDirectory = Path.GetDirectoryName(AppHome.Folder) };
+        if (dialog.ShowDialog() != true) return;
+        string folder = AppHome.InstallFolderFor(dialog.FolderName);
+        if (AppHome.PassesThrough(folder))
+        {
+            _app.Notify("Pick another folder", "Downloads and temporary folders get cleaned up.", NoticeKind.Warning);
+            return;
+        }
+        if (!External.Allowed($"move {AppIdentity.Name}")) return;
+        move.IsEnabled = false;
+        move.Content = new TextBlock { Text = "Moving…", FontSize = 12.5, FontWeight = FontWeights.SemiBold };
+        string? target = null, failure = null;
+        await Task.Run(() =>
+        {
+            try { target = AppHome.Move(folder); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failure = ex.Message; }
+        });
+        if (target is null)
+        {
+            _app.Notify($"Couldn't move {AppIdentity.Name}", failure ?? "", NoticeKind.Warning);
+            move.Content = new TextBlock { Text = "Move…", FontSize = 12.5, FontWeight = FontWeights.SemiBold };
+            move.IsEnabled = true;
+            return;
+        }
+        _app.Save();
+        await AppHome.OpenMoved(target, exe);
     }
 
     private async Task LoadStartupAsync()

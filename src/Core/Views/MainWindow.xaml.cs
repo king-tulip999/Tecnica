@@ -40,12 +40,13 @@ public partial class MainWindow : Window, IModalHost
         _app = app;
         InitializeComponent();
         Title = AppIdentity.DataName;
-        if (AppIdentity.DevBuild && !app.Demo)
+        var tag = app.Demo ? (ScreenshotRunner.Active ? null : "Demo") : AppIdentity.DevBuild ? "Dev" : null;
+        if (tag is not null)
         {
-            var dev = Ui.Chip("Dev");
-            dev.Margin = new Thickness(10, 0, 0, 0);
-            dev.VerticalAlignment = VerticalAlignment.Center;
-            Brand.Children.Add(dev);
+            var chip = Ui.Chip(tag);
+            chip.Margin = new Thickness(10, 0, 0, 0);
+            chip.VerticalAlignment = VerticalAlignment.Center;
+            Brand.Children.Add(chip);
         }
         Nav.Picked += OpenNavItem;
         Nav.GroupsMoved += MoveNavGroups;
@@ -488,7 +489,9 @@ public partial class MainWindow : Window, IModalHost
         }
 
         var order = _app.Config.Ui.NavOrder;
-        foreach (var page in _app.Plugins.Active.SelectMany(p => p.Pages.Where(page => p.ShowsPage(_app, page.Key))).OrderBy(p => order.IndexOf(p.Key) is var i && i >= 0 ? i : int.MaxValue))
+        int Rank(string key) => order.IndexOf(key) is var i && i >= 0 ? i
+            : Array.IndexOf(Plugins.PluginIds.VelocitaPageOrder, key) is var d && d >= 0 ? order.Count + d : int.MaxValue;
+        foreach (var page in _app.Plugins.Active.SelectMany(p => p.Pages.Where(page => p.ShowsPage(_app, page.Key))).OrderBy(p => Rank(p.Key)))
         {
             var p = page;
             Item(p.Key, p.Title, () => p.Create(_app, this));
@@ -917,6 +920,13 @@ public partial class MainWindow : Window, IModalHost
 
     private Task FlushPagesAsync() => Task.WhenAll(_pages.Values.OfType<IFlushOnQuit>().Select(page => page.FlushAsync()));
 
+    private async Task<bool> PagesAllowQuitAsync()
+    {
+        foreach (var page in _pages.Values.OfType<IConfirmQuit>())
+            if (!await page.ConfirmQuitAsync()) return false;
+        return true;
+    }
+
     internal async Task RequestQuitAsync()
     {
         if (_quitAsked) return;
@@ -924,7 +934,11 @@ public partial class MainWindow : Window, IModalHost
         if (!fansActive)
         {
             _quitAsked = true;
-            try { await FlushPagesAsync(); }
+            try
+            {
+                if (!await PagesAllowQuitAsync()) return;
+                await FlushPagesAsync();
+            }
             finally { _quitAsked = false; }
             App.Quit();
             return;
@@ -934,6 +948,7 @@ public partial class MainWindow : Window, IModalHost
         {
             ShowFromTray(null);
             if (SetupOpen) CloseSetup();
+            if (!await PagesAllowQuitAsync()) return;
             int choice = 0;
             var card = FanQuitCard(picked => choice = picked, out var keep);
             var shown = ShowModal(card);

@@ -277,6 +277,11 @@ internal interface IFlushOnQuit
     Task FlushAsync();
 }
 
+internal interface IConfirmQuit
+{
+    Task<bool> ConfirmQuitAsync();
+}
+
 internal interface IRevealAnchor
 {
     bool Reveal(string anchor);

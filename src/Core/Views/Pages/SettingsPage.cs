@@ -25,7 +25,7 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
 
     public event Action? SectionsChanged { add { } remove { } }
 
-    private static (PageSection Section, string Anchor)[] Cards => AllCards.Where(c => (AppIdentity.IsTecnica || c.Anchor != "settings.access") && (AppIdentity.IsCromatica || c.Anchor != "settings.models")).ToArray();
+    private static (PageSection Section, string Anchor)[] Cards => AllCards.Where(c => (AppIdentity.IsTecnica || c.Anchor != "settings.access") && (AppIdentity.IsGraphica || c.Anchor != "settings.models")).ToArray();
 
     private static readonly (PageSection Section, string Anchor)[] AllCards =
     {
@@ -162,19 +162,26 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         if (AppIdentity.IsTecnica) BuildHardware();
         BuildDiagnostics();
         BuildData();
-        if (AppIdentity.IsCromatica) BuildModels();
+        if (AppIdentity.IsGraphica) BuildModels();
     }
 
     private void BuildModels()
     {
-        int index = _sections.Children.Count;
-        _sections.ColumnOf = (columns, i) => columns < 2 ? null : i == index ? 1 : 0;
-        _sections.EvenBottoms = true;
-        var head = Ui.SectionHeader("3D car models", null);
-        DockPanel.SetDock(head, Dock.Top);
-        var outer = new DockPanel { LastChildFill = true, Children = { head, new CarModelPicker(_app, setup: false) } };
-        Ui.Anchor(outer, "settings.models");
-        _sections.Children.Add(outer);
+        var section = Section("3D car models", "settings.models");
+        var button = Ui.LabeledButton("I.Download", "Manage models", () => _ = OpenModelsAsync());
+        var row = Ui.SettingRow("Car models on this PC", null, button);
+        Grid.SetIsSharedSizeScope(row, true);
+        section.Children.Add(row);
+    }
+
+    private async Task OpenModelsAsync()
+    {
+        var picker = new CarModelPicker(_app) { Height = 600 };
+        var close = new Button { Content = "Close", Style = Ui.Res<Style>("PrimaryButton"), IsDefault = true, IsCancel = true };
+        close.Click += (_, _) => _window.CloseModal(false);
+        var shown = _window.ShowModal(Ui.Dialog(_window, "3D car models", "", picker, new StackPanel { Children = { close } }, null, 1410));
+        close.Focus();
+        await shown;
     }
 
     private StartupState? _startupState;
@@ -198,6 +205,16 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
                 Ui.Switch(sim.ShowPage, v => { sim.ShowPage = v; _app.Save(); _app.Plugins.RaiseChanged(); }));
             Ui.Anchor(simRow, "settings.simtools");
             pages.Children.Add(simRow);
+            pages.Children.Add(Ui.Divider());
+            var setupsRow = Ui.SettingRow("Setup Manager", null,
+                Ui.Switch(sim.Setups.ShowPage, v => { sim.Setups.ShowPage = v; _app.Save(); _app.Plugins.RaiseChanged(); }));
+            Ui.Anchor(setupsRow, "settings.setupspage");
+            pages.Children.Add(setupsRow);
+            pages.Children.Add(Ui.Divider());
+            var controllerRow = Ui.SettingRow("iRacing Controller", null,
+                Ui.Switch(sim.IracingController.ShowPage, v => { sim.IracingController.ShowPage = v; _app.Save(); _app.Plugins.RaiseChanged(); }));
+            Ui.Anchor(controllerRow, "settings.controllerpage");
+            pages.Children.Add(controllerRow);
             pages.Children.Add(Ui.Divider());
             var overlayRow = Ui.SettingRow("iRacing Overlay", null,
                 Ui.Switch(sim.Hud.ShowPage, v => { sim.Hud.ShowPage = v; _app.Save(); _app.Plugins.RaiseChanged(); }),
@@ -345,6 +362,16 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
             new Ui.SettingDefault(() => !U.AlwaysOnTop, () => { U.AlwaysOnTop = false; _window.Topmost = false; _app.Save(); Build(); }, "Off"));
         Ui.Anchor(onTop, "settings.ontop");
         window.Children.Add(onTop);
+        if (AppIdentity.IsGraphica)
+        {
+            window.Children.Add(Ui.Divider());
+            var quitAsk = Ui.SettingRow("Ask before quitting", null,
+                Ui.Switch(!U.DesignQuitAskOff, v => { U.DesignQuitAskOff = !v; _app.Save(); }),
+                new Ui.SettingDefault(() => !U.DesignQuitAskOff, () => { U.DesignQuitAskOff = false; _app.Save(); Build(); }, "On"),
+                more: "Offers to undo the session's changes when you quit. Your design is saved automatically either way.");
+            Ui.Anchor(quitAsk, "settings.quitask");
+            window.Children.Add(quitAsk);
+        }
         window.Children.Add(Ui.Divider());
         window.Children.Add(TickRow("Notifications",
             Ui.Switch(_app.Config.ShowNotifications, v => { _app.Config.ShowNotifications = v; _app.Save(); }), "Warnings always show.",
@@ -382,24 +409,8 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
             $"While a game fills the screen or iRacing is open, {AppIdentity.Name}'s window draws without the graphics card the game keeps busy, and its animations pause, so pages open quickly mid-game. Back to normal when you leave the game.");
         Ui.Anchor(lightRow, "settings.light");
         section.Children.Add(lightRow);
-        if (AppIdentity.IsCromatica) BuildPcTest(section);
     }
 
-    private void BuildPcTest(StackPanel section)
-    {
-        var test = new Button { Content = "Test this PC", Style = (Style)FindResource("PrimaryButton") };
-        test.Click += (_, _) =>
-        {
-            _window.GoTo(LiveryShop.LiveryShopPlugin.PageKey, null);
-            if (_window.PageFor(LiveryShop.LiveryShopPlugin.PageKey) is LiveryShop.LiveryShopPage shop) shop.RunPcTest();
-        };
-        string? last = LiveryShop.ViewStats.LastTest();
-        var row = Ui.SettingRow("Test this PC", last is null ? null : "Last test: " + last, test,
-            more: "Opens the Livery Shop's 3D view, turns the car for about 10 seconds and measures how smoothly it runs, with and without Faster 3D.");
-        Ui.Anchor(row, "settings.pctest");
-        section.Children.Add(Ui.Divider());
-        section.Children.Add(row);
-    }
 
     private void BuildSensorRate(StackPanel section, PerformanceSettings p)
     {
@@ -942,6 +953,19 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
             _window.CloseModal(false);
             return Task.CompletedTask;
         });
+        if (AppIdentity.IsGraphica)
+        {
+            yield return ("models", () =>
+            {
+                _ = OpenModelsAsync();
+                return Task.Delay(1500);
+            });
+            yield return ("models-closed", () =>
+            {
+                _window.CloseModal(false);
+                return Task.CompletedTask;
+            });
+        }
         foreach (var (state, since) in new (string, string?)[] { ("whats-new-short", "v4.4.10"), ("whats-new-long", "v4.4.06"), ("changelog", null) })
             yield return (state, () =>
             {

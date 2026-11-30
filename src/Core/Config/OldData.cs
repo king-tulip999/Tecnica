@@ -28,7 +28,7 @@ internal static class OldData
             CopyReleaseData(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), AppIdentity.ReleaseDataName), ConfigStore.Folder);
             return false;
         }
-        if (!AppIdentity.IsCromatica) return Copy(OldFolder, ConfigStore.Folder, AppIdentity.Kind);
+        if (!AppIdentity.IsGraphica) return Copy(OldFolder, ConfigStore.Folder, AppIdentity.Kind);
         CopyLiveries(VelocitaFolder, ConfigStore.Folder);
         return false;
     }
@@ -55,7 +55,7 @@ internal static class OldData
 
     internal static bool Copy(string from, string to, AppKind kind)
     {
-        if (kind == AppKind.Cromatica || !Directory.Exists(from) || File.Exists(Path.Combine(to, "config.json"))) return false;
+        if (kind == AppKind.Graphica || !Directory.Exists(from) || File.Exists(Path.Combine(to, "config.json"))) return false;
         try
         {
             Directory.CreateDirectory(to);

@@ -184,7 +184,7 @@ internal sealed class TitleNav : Grid
             _drag.Add(entry.Box, entry.Box, group.Key);
         }
         _searchEntry = null;
-        if (!AppIdentity.IsCromatica)
+        if (!AppIdentity.IsGraphica)
         {
             _searchEntry = MakeEntry(SearchGroup, SearchIcon);
             _searchEntry.Box.ToolTip = SearchTip;

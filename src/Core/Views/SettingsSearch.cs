@@ -30,14 +30,14 @@ internal static class SettingsIndex
         "settings.sensorrate", "settings.background", "settings.access", "settings.pawnio", "settings.rescan",
     };
 
-    private static readonly HashSet<string> VelocitaOnly = new(StringComparer.Ordinal) { "settings.grr", "settings.simtools", "settings.overlaypage", "settings.statspage", "settings.storage" };
+    private static readonly HashSet<string> VelocitaOnly = new(StringComparer.Ordinal) { "settings.grr", "settings.simtools", "settings.overlaypage", "settings.setupspage", "settings.controllerpage", "settings.statspage", "settings.storage" };
 
-    private static readonly HashSet<string> CromaticaOnly = new(StringComparer.Ordinal) { "settings.models", "settings.pctest" };
+    private static readonly HashSet<string> GraphicaOnly = new(StringComparer.Ordinal) { "settings.models", "settings.quitask" };
 
     public static IReadOnlyList<SearchEntry> All => _forApp ??= Entries.Where(e => e.Anchor is null || Fits(e.Anchor)).ToArray();
 
     private static bool Fits(string anchor) =>
-        (AppIdentity.IsVelocita || !VelocitaOnly.Contains(anchor)) && (AppIdentity.IsTecnica || !TecnicaOnly.Contains(anchor)) && (AppIdentity.IsCromatica || !CromaticaOnly.Contains(anchor));
+        (AppIdentity.IsVelocita || !VelocitaOnly.Contains(anchor)) && (AppIdentity.IsTecnica || !TecnicaOnly.Contains(anchor)) && (AppIdentity.IsGraphica || !GraphicaOnly.Contains(anchor));
 
     private static SearchEntry[]? _forApp;
 
@@ -81,11 +81,11 @@ internal static class SettingsIndex
         new("FOV calculator", "Field of view for single or triple screens.", "Sim Racing Tools", "simracing", "simracing.fov", "fov triple angle curved bezel"),
         new("Compare FOV setups", "Overlay other screen setups on your rig: top-down view and numbers side by side; switch which one you're editing.", "Sim Racing Tools", "simracing", "simracing.compare", "compare triple 27 32 fov setups active edit"),
         new("Import / export iRacing screen setup", "Read your rig from iRacing, or write the calculator's FOV and triple setup back (the iRacing settings box under the calculator).", "Sim Racing Tools", "simracing", "simracing.fov.iracing", "iracing export import rendererDX11Monitor app.ini fov"),
-        new("iRacing Controller", "Every iRacing setting explained and editable, a health check and backups.", "Sim Racing Tools", "simracing", "simracing.iracing", "iracing ini app.ini renderer graphics settings health backup"),
-        new("iRacing Setup Manager", "Your iRacing car setups by car: search, rename, move, import, share packs for league mates and setups found in Downloads.", "Sim Racing Tools", "simracing", "simracing.setups", "setups sto setup files car garage share pack zip league downloads import export folders"),
+        new("iRacing Controller", "Every iRacing setting explained and editable, a health check and backups.", "iRacing Controller", "controller", "simracing.iracing", "iracing ini app.ini renderer graphics settings health backup"),
+        new("iRacing Setup Manager", "Your iRacing car setups by car: search, rename, move, import, share packs for league mates and setups found in Downloads.", "Setup Manager", "setups", "simracing.setups", "setups sto setup files car garage share pack zip league downloads import export folders"),
         new("Trading Paints", $"Start the Trading Paints Downloader, with {AppIdentity.Name} or with iRacing.", "Sim Racing Tools", "simracing", "simracing.tradingpaints", "paints liveries downloader iracing launch"),
         new("Car pictures in your paint", "Show your own paint on the car pictures in Session Stats, results and setups (Trading Paints card).", "Sim Racing Tools", "simracing", "simracing.tradingpaints", "livery paint skin car picture image render stats"),
-        new("iRacing keybinds", $"iRacing's own keyboard keys, changed from {AppIdentity.Name} (iRacing Controller → Keybinds).", "Sim Racing Tools", "simracing", Pages.IracingControllerSection.KeybindsAnchor, "iracing keys keybinds controls.cfg black box replay camera hotkeys"),
+        new("iRacing keybinds", $"iRacing's own keyboard keys, changed from {AppIdentity.Name} (iRacing Controller → Keybinds).", "iRacing Controller", "controller", Pages.IracingControllerSection.KeybindsAnchor, "iracing keys keybinds controls.cfg black box replay camera hotkeys"),
         new("Garage 61", $"Start the Garage 61 Telemetry Agent, with {AppIdentity.Name} or with iRacing.", "Sim Racing Tools", "simracing", "simracing.garage61", "garage61 telemetry laps agent iracing launch data"),
 
         new("Start with Windows", $"Start {AppIdentity.Name} when you sign in.", "Settings", "settings", "settings.startup", "startup boot login autostart background"),
@@ -109,8 +109,6 @@ internal static class SettingsIndex
             "disk space cleanup clean free replays paints liveries trading paints recycle bin size"),
         new("3D car models", "Pick which cars' 3D models are downloaded to this PC, update them or delete them to free space.", "Settings", "settings", "settings.models",
             "3d car model models download glb space delete update"),
-        new("Test this PC", "Measure how smoothly the Livery Shop's 3D view runs, with and without Faster 3D.", "Settings", "settings", "settings.pctest",
-            "3d test benchmark fps speed smooth slow faster performance graphics"),
         new("What is PawnIO?", "The optional driver for CPU temperatures and motherboard fans: what it does, safety, removing it.", "Settings", "settings", "settings.pawnio", "pawnio driver kernel safe anti-cheat winring0 admin administrator uninstall"),
         new($"Reset {AppIdentity.Name}", "Back to defaults, as if freshly installed (a copy of your settings is kept).", "Settings", "settings", "settings.reset", "reset defaults factory start over clear wipe restore"),
         new($"Uninstall {AppIdentity.Name}", $"Delete {AppIdentity.Name}, its settings and everything it saved on this PC.", "Settings", "settings", "settings.uninstall", "uninstall remove delete app exe data appdata wipe clean"),
@@ -118,10 +116,13 @@ internal static class SettingsIndex
         new($"About {AppIdentity.Name}", $"Application settings, About and updates: what {AppIdentity.Name} is, update checks and the project page.", "Settings", "settings", "settings.about", "about version project page github info"),
         new("Open on", $"The page {AppIdentity.Name} opens on when it starts.", "Settings", "settings", "settings.startpage", "start page startup page default page home first page open last page used"),
         new("Keep on top", "Keep the window above other windows.", "Settings", "settings", "settings.ontop", "always on top pin topmost float"),
+        new("Ask before quitting", "Offer to undo the session's design changes when quitting.", "Settings", "settings", "settings.quitask", "quit close prompt ask keep changes undo session autosave"),
         new("Theme", $"{AppIdentity.Name} (the glow theme, with its accent), Custom, color sets (Pastel, Neon, Night, High contrast…), Teams (F1, WEC, IMSA, GT World Challenge, NLS, IndyCar, NASCAR, rally, classics) and GRR; animations.", "Settings", "settings", "settings.theme", "glow tecnica velocita soft 2048 vanilla custom oled pastel dark mode black color animation appearance grr teams team f1 formula wec imsa nascar indycar rally gt world challenge nls nurburgring livery conditions night wet fog dawn floodlights high contrast colorblind accessible accent colour highlight pink violet purple blue cyan teal mint lime palette search"),
         new("Hardware access", "Admin rights and sensor driver status.", "Settings", "settings", "settings.access", "admin driver"),
         new("GRR League page", "Show or hide the GRR League page in the title bar.", "Settings", "settings", "settings.grr", "grr league page show hide standings schedule results"),
-        new("Sim Racing Tools page", "Show or hide the Sim Racing Tools page in the title bar.", "Settings", "settings", "settings.simtools", "sim racing tools fov controls setups page show hide"),
+        new("Sim Racing Tools page", "Show or hide the Sim Racing Tools page in the title bar.", "Settings", "settings", "settings.simtools", "sim racing tools fov companion apps page show hide"),
+        new("Setup Manager page", "Show or hide the Setup Manager page in the title bar.", "Settings", "settings", "settings.setupspage", "setup manager setups page show hide"),
+        new("iRacing Controller page", "Show or hide the iRacing Controller page in the title bar.", "Settings", "settings", "settings.controllerpage", "iracing controller settings keybinds backups page show hide"),
         new("iRacing Overlay page", "Show or hide the iRacing Overlay page in the title bar.", "Settings", "settings", "settings.overlaypage", "iracing overlay hud widgets page show hide"),
         new("Session Stats page", "Show or hide the Session Stats page in the title bar.", "Settings", "settings", "settings.statspage", "session stats laps pace page show hide"),
     };
