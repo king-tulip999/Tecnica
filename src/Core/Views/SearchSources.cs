@@ -66,8 +66,9 @@ internal static class SearchSources
             bool tree = e.Id.StartsWith("hud.", StringComparison.Ordinal) && !e.Id.StartsWith("hud.vr.", StringComparison.Ordinal);
             yield return new SearchEntry(e.Label, e.Note ?? "", where, e.Page, anchor, "keybind keybinds key keys shortcut hotkey " + where)
             {
-                Filter = e.Owner is HotkeyOwner.Iracing || tree ? e.Label : null,
+                Filter = e.Owner is HotkeyOwner.Iracing ? e.Label : null,
                 Locate = tree ? Pages.RaceHudSection.ShortKeybindLabel(e.Label) : e.Label,
+                LocateOptional = tree,
             };
         }
     }

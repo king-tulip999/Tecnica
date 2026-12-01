@@ -1414,11 +1414,26 @@ public partial class MainWindow : Window, IModalHost
 
     internal void ShowSetup(bool firstRun)
     {
-        SetupContent.Content = new SetupScreen(_app, firstRun, () => CloseSetup());
+        SetupContent.Content = new SetupScreen(_app, firstRun, () => CloseSetup(), OpenFromWelcome);
         SetupLayer.BeginAnimation(OpacityProperty, null);
         SetupLayer.Opacity = 1;
         SetupLayer.Visibility = Visibility.Visible;
         Motion.Enter(SetupContent, distance: 10, durationMs: 260);
+    }
+
+    internal void ShowWelcome()
+    {
+        SetupContent.Content = new SetupScreen(_app, firstRun: false, () => CloseSetup(), OpenFromWelcome, welcome: true);
+        SetupLayer.BeginAnimation(OpacityProperty, null);
+        SetupLayer.Opacity = 1;
+        SetupLayer.Visibility = Visibility.Visible;
+        Motion.Enter(SetupContent, distance: 10, durationMs: 260);
+    }
+
+    private void OpenFromWelcome(string page)
+    {
+        CloseSetup();
+        Navigate(page);
     }
 
     internal void CloseSetup()

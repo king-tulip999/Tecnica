@@ -98,6 +98,30 @@ internal sealed class DividerLine : FrameworkElement
 
     public bool FromStart { get; set; }
 
-    protected override void OnRender(DrawingContext dc) =>
-        Dividers.Draw(dc, 0, ActualWidth, Math.Floor(ActualHeight / 2), FromStart, Dividers.AccentOf(this));
+    public double BrightFrom { get; set; }
+
+    public double BrightTo { get; set; }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        double width = ActualWidth, y = Math.Floor(ActualHeight / 2);
+        if (BrightTo <= BrightFrom || width < 40)
+        {
+            Dividers.Draw(dc, 0, width, y, FromStart, Dividers.AccentOf(this));
+            return;
+        }
+        double from = Math.Clamp(BrightFrom / width, 0, 1), to = Math.Clamp(BrightTo / width, from, 1);
+        var mask = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+        mask.GradientStops.Add(new GradientStop(Color.FromArgb(40, 0, 0, 0), 0));
+        mask.GradientStops.Add(new GradientStop(Colors.Black, from));
+        mask.GradientStops.Add(new GradientStop(Colors.Black, to));
+        mask.GradientStops.Add(new GradientStop(Color.FromArgb(40, 0, 0, 0), 1));
+        mask.Freeze();
+        double c = Dividers.Center(y);
+        var line = new LineGeometry(new Point(0, c), new Point(width, c));
+        line.Freeze();
+        dc.PushOpacityMask(mask);
+        Dividers.Stroke(dc, line, Dividers.AccentOf(this));
+        dc.Pop();
+    }
 }

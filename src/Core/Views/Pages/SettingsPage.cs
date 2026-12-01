@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Core.Config;
 using Core.Controls;
@@ -14,28 +15,22 @@ namespace Core.Views.Pages;
 
 internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISectionedPage, IPageHistory
 {
-    private const string GeneralId = "general";
+    private const string GeneralId = "general", LookId = "look", PagesId = "pages", HardwareId = "hardware", ModelsId = "models", UpdatesId = "updates", DataId = "data", HelpId = "help";
+
+    private sealed record Category(string Id, string Title, string Caption, string Icon, Action Build);
+
+    private sealed record RailRow(Border Row, TextBlock Caption, Action Paint);
 
     private readonly AppServices _app;
     private readonly MainWindow _window;
-    private readonly PanelStack _body;
-    private readonly MasonryPanel _sections = new() { MinColumnWidth = 356, MaxColumns = 2, Gap = 26 };
-    private readonly Tile _sectionsCard = new();
+    private readonly StackPanel _body;
     private readonly ScrollViewer _scroll;
+    private readonly Dictionary<string, FrameworkElement> _hosts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RailRow> _rail = new(StringComparer.Ordinal);
+    private StackPanel _sections = new();
+    private string _category = GeneralId;
 
     public event Action? SectionsChanged { add { } remove { } }
-
-    private static (PageSection Section, string Anchor)[] Cards => AllCards.Where(c => (AppIdentity.IsTecnica || c.Anchor != "settings.access") && (AppIdentity.IsGraphica || c.Anchor != "settings.models")).ToArray();
-
-    private static readonly (PageSection Section, string Anchor)[] AllCards =
-    {
-        (new("app", "Application", "I.Power"), "settings.app"),
-        (new("look", "Appearance", "I.Palette"), "settings.look"),
-        (new("performance", "Performance", "I.Gauge"), "settings.performance"),
-        (new("access", "Hardware access", "I.Cpu"), "settings.access"),
-        (new("models", "3D car models", "I.Download"), "settings.models"),
-        (new("data", "Data and configuration", "I.Folder"), "settings.data"),
-    };
 
     private static readonly PageSection[] SidebarViews =
     {
@@ -52,43 +47,63 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
 
     public void MoveSections(IReadOnlyList<string> order) { }
 
-    public object? HistoryState => CurrentSection;
+    public object? HistoryState => _category;
 
     public void RestoreHistory(object? state)
     {
-        if (state is string id) ShowSection(id);
+        if (state is string id) ShowCategory(id);
     }
 
-    public void ShowSection(string id)
-    {
-        string? anchor = Cards.FirstOrDefault(c => c.Section.Id == id).Anchor;
-        if (anchor is null)
-        {
-            if (id == GeneralId) _scroll.ScrollToTop();
-            return;
-        }
-        Dispatcher.BeginInvoke(new Action(() =>
-        {
-            if (Ui.FindAnchor(_body, anchor) is not { } card || _scroll.Content is not UIElement frame) return;
-            _body.UpdateLayout();
-            double top = card.TranslatePoint(new Point(), frame).Y;
-            _scroll.ScrollToVerticalOffset(Math.Max(0, top - 12));
-        }), System.Windows.Threading.DispatcherPriority.Loaded);
-    }
+    public void ShowSection(string id) => ShowCategory(id == "access" ? HardwareId : id);
 
     public bool ShowSectionOf(DependencyObject target)
     {
-        foreach (var (_, anchor) in Cards)
-            if (Ui.FindAnchor(_body, anchor) is { } card && (ReferenceEquals(card, target) || card.IsAncestorOf(target)))
+        foreach (var (id, host) in _hosts)
+            if (ReferenceEquals(host, target) || host.IsAncestorOf(target))
+            {
+                ShowCategory(id);
                 return true;
+            }
         return false;
+    }
+
+    private IEnumerable<Category> Categories()
+    {
+        yield return new(GeneralId, "General", "Startup, window, notifications", "I.Sliders", BuildGeneral);
+        yield return new(LookId, "Appearance", "Theme, colors, animations", "I.Palette", BuildAppearance);
+        if (AppIdentity.IsVelocita) yield return new(PagesId, "Pages", "Show or hide pages", "I.Layers", () => BuildPages(Section("Pages", "settings.pages")));
+        if (AppIdentity.IsTecnica) yield return new(HardwareId, "Hardware", "Sensors, PawnIO, update rate", "I.Cpu", BuildHardwareTab);
+        if (AppIdentity.IsGraphica) yield return new(ModelsId, "3D car models", "Download or remove cars", "I.Wheel", BuildModels);
+        yield return new(UpdatesId, "Updates", UpdateCaption(), "I.CircleArrowUp", BuildUpdatesTab);
+        yield return new(DataId, "Data", "Backup, storage, reset", "I.Folder", BuildDataTab);
+        yield return new(HelpId, "Help", "Report a problem, logs, Discord", "I.Help", BuildDiagnostics);
+    }
+
+    private string UpdateCaption()
+    {
+        var u = _app.Updates;
+        return u.Available ? "New version ready to install" : "Check for updates, changelog";
+    }
+
+    private void ShowCategory(string id)
+    {
+        if (!_hosts.TryGetValue(id, out var shown)) return;
+        bool changed = id != _category;
+        _category = id;
+        foreach (var (key, host) in _hosts)
+            host.Visibility = key == id ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var row in _rail.Values) row.Paint();
+        if (id == ModelsId) FillModels();
+        if (!changed) return;
+        _scroll.ScrollToTop();
+        Motion.FadeIn(shown);
     }
 
     public SettingsPage(AppServices app, MainWindow window)
     {
         _app = app;
         _window = window;
-        _body = new PanelStack { Margin = new Thickness(23, 0, 23, 23), IsPanel = child => child == _sectionsCard };
+        _body = new StackPanel { Margin = new Thickness(23, 0, 23, 23) };
         _scroll = new ScrollViewer { Style = Ui.Res<Style>("PageScroll"), Content = Ui.PageFrame(_body), Focusable = false };
         Content = _scroll;
     }
@@ -145,104 +160,159 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
 
     private UiSettings U => _app.Config.Ui;
 
+    private const double RailWidth = 262;
+
+    private const double ContentMax = 640;
+
     private void Build()
     {
         _body.Children.Clear();
+        _hosts.Clear();
+        _rail.Clear();
+        _models = null;
         var heading = Ui.PageTitle("Settings");
         heading.Margin = Ui.HeaderMargin;
         _body.Children.Add(heading);
-        _sections.Children.Clear();
-        _sectionsCard.Style = Ui.Res<Style>("Card");
-        _sectionsCard.Child = _sections;
-        _body.Children.Add(_sectionsCard);
 
-        BuildApplication();
-        BuildAppearance();
-        BuildPerformance();
-        if (AppIdentity.IsTecnica) BuildHardware();
-        BuildDiagnostics();
-        BuildData();
-        if (AppIdentity.IsGraphica) BuildModels();
+        var categories = Categories().ToList();
+        if (categories.All(c => c.Id != _category)) _category = GeneralId;
+
+        var layout = new Grid();
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(RailWidth) });
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Ui.PanelSpacing) });
+        layout.ColumnDefinitions.Add(new ColumnDefinition());
+        var railList = new StackPanel();
+        var rail = new Tile { Style = Ui.Res<Style>("Card"), Padding = new Thickness(8), VerticalAlignment = VerticalAlignment.Top, Child = railList };
+        layout.Children.Add(rail);
+        var content = new Grid();
+        Grid.SetColumn(content, 2);
+        layout.Children.Add(content);
+        _body.Children.Add(layout);
+
+        foreach (var category in categories)
+        {
+            var row = MakeRailRow(category);
+            _rail[category.Id] = row;
+            railList.Children.Add(row.Row);
+            _sections = new StackPanel { Visibility = category.Id == _category ? Visibility.Visible : Visibility.Collapsed };
+            if (category.Id != ModelsId)
+            {
+                _sections.MaxWidth = ContentMax;
+                _sections.HorizontalAlignment = HorizontalAlignment.Left;
+            }
+            category.Build();
+            _hosts[category.Id] = _sections;
+            content.Children.Add(_sections);
+        }
+        foreach (var row in _rail.Values) row.Paint();
+        if (_category == ModelsId) FillModels();
     }
+
+    private RailRow MakeRailRow(Category category)
+    {
+        var icon = new Icon { Data = Ui.Res<Geometry>(category.Icon), Width = 18, Height = 18, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+        var title = new TextBlock { Text = category.Title, FontSize = 14, FontWeight = FontWeights.SemiBold };
+        var caption = TextFit.TipWhenTrimmed(new TextBlock { Text = category.Caption, Style = Ui.Res<Style>("Caption"), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 1, 0, 0) });
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { title, caption } };
+        var line = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(icon, Dock.Left);
+        line.Children.Add(icon);
+        line.Children.Add(text);
+        var row = new Border
+        {
+            Padding = new Thickness(11, 8, 10, 8), Margin = new Thickness(0, 0, 0, 2), BorderThickness = new Thickness(3, 0, 0, 0), Background = Brushes.Transparent,
+            Child = line, Cursor = Cursors.Hand, Focusable = true, FocusVisualStyle = Ui.Res<Style>("FocusRing"),
+        };
+        row.SetResourceReference(Border.CornerRadiusProperty, "R.Small");
+        System.Windows.Automation.AutomationProperties.SetName(row, category.Title);
+        Ui.Anchor(row, "settings.nav." + category.Id);
+        void Paint()
+        {
+            bool selected = category.Id == _category;
+            if (selected) row.SetResourceReference(Border.BorderBrushProperty, "Accent");
+            else row.BorderBrush = Brushes.Transparent;
+            if (selected) row.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
+            else if (row.IsMouseOver) row.SetResourceReference(Border.BackgroundProperty, "TileRaised");
+            else row.Background = Brushes.Transparent;
+            title.SetResourceReference(TextBlock.ForegroundProperty, selected ? "Heading" : "Text");
+            icon.SetResourceReference(Control.ForegroundProperty, selected ? "AccentText" : "TextMuted");
+        }
+        row.MouseEnter += (_, _) => Paint();
+        row.MouseLeave += (_, _) => Paint();
+        row.MouseLeftButtonUp += (_, e) => { e.Handled = true; ShowCategory(category.Id); };
+        row.KeyDown += (_, e) =>
+        {
+            if (e.Key is not (Key.Space or Key.Enter)) return;
+            e.Handled = true;
+            ShowCategory(category.Id);
+        };
+        return new RailRow(row, caption, Paint);
+    }
+
+    private void BuildGeneral()
+    {
+        BuildStartup(Section("Startup", "settings.app", "settings.startup"));
+        BuildWindow(Section("Window", "settings.window"));
+        if (AppIdentity.IsTecnica) return;
+        BuildPerformance();
+    }
+
+    private void BuildHardwareTab()
+    {
+        BuildHardware();
+        BuildPerformance();
+    }
+
+    private void BuildUpdatesTab()
+    {
+        _updates = Section("Updates", "settings.updates");
+        FillUpdates();
+        BuildAbout(Section("About", "settings.about"));
+    }
+
+    private void BuildDataTab()
+    {
+        BuildData();
+        BuildReset();
+    }
+
+    private ContentControl? _models;
 
     private void BuildModels()
     {
         var section = Section("3D car models", "settings.models");
-        var button = Ui.LabeledButton("I.Download", "Manage models", () => _ = OpenModelsAsync());
-        var row = Ui.SettingRow("Car models on this PC", null, button);
-        Grid.SetIsSharedSizeScope(row, true);
-        section.Children.Add(row);
+        _models = new ContentControl { Focusable = false };
+        section.Children.Add(_models);
     }
 
-    private async Task OpenModelsAsync()
+    private void FillModels()
     {
-        var picker = new CarModelPicker(_app) { Height = 600 };
-        var close = new Button { Content = "Close", Style = Ui.Res<Style>("GhostButton"), IsDefault = true, IsCancel = true };
-        close.Click += (_, _) => _window.CloseModal(false);
-        var shown = _window.ShowModal(Ui.Dialog(_window, "3D car models", "", picker, new StackPanel { Children = { close } }, null, 1410));
-        close.Focus();
-        await shown;
+        if (_models is null || _models.Content is not null) return;
+        _models.Content = new CarModelPicker(_app) { Height = 600 };
     }
 
     private StartupState? _startupState;
     private string? _startupError;
     private bool _startupBusy;
 
-    private void BuildApplication()
+    private void BuildPages(StackPanel pages)
     {
-        var app = Section("Application settings", "settings.app");
-        var startup = Group(app, "Startup", "settings.startup");
-        BuildStartup(startup);
-        var window = Group(app, "Window behavior", "settings.window");
-        BuildWindow(window);
-        if (AppIdentity.IsVelocita)
+        var sim = _app.Config.SimRacing;
+        var stats = _app.Config.SessionStats;
+        var grr = _app.Config.Grr;
+        void Add(string title, string anchor, bool on, Action<bool> set, string? more = null)
         {
-            var pages = Group(app, "Pages", "settings.pages");
-            var sim = _app.Config.SimRacing;
-            var stats = _app.Config.SessionStats;
-            var grr = _app.Config.Grr;
-            var simRow = Ui.SettingRow("Sim Racing Tools", null,
-                Ui.Switch(sim.ShowPage, v => { sim.ShowPage = v; _app.Save(); _app.Plugins.RaiseChanged(); }));
-            Ui.Anchor(simRow, "settings.simtools");
-            pages.Children.Add(simRow);
-            pages.Children.Add(Ui.Divider());
-            var setupsRow = Ui.SettingRow("Setup Manager", null,
-                Ui.Switch(sim.Setups.ShowPage, v => { sim.Setups.ShowPage = v; _app.Save(); _app.Plugins.RaiseChanged(); }));
-            Ui.Anchor(setupsRow, "settings.setupspage");
-            pages.Children.Add(setupsRow);
-            pages.Children.Add(Ui.Divider());
-            var controllerRow = Ui.SettingRow("iRacing Controller", null,
-                Ui.Switch(sim.IracingController.ShowPage, v => { sim.IracingController.ShowPage = v; _app.Save(); _app.Plugins.RaiseChanged(); }));
-            Ui.Anchor(controllerRow, "settings.controllerpage");
-            pages.Children.Add(controllerRow);
-            pages.Children.Add(Ui.Divider());
-            var overlayRow = Ui.SettingRow("iRacing Overlay", null,
-                Ui.Switch(sim.Hud.ShowPage, v => { sim.Hud.ShowPage = v; _app.Save(); _app.Plugins.RaiseChanged(); }),
-                more: "Hiding the page doesn't turn the overlay off.");
-            Ui.Anchor(overlayRow, "settings.overlaypage");
-            pages.Children.Add(overlayRow);
-            pages.Children.Add(Ui.Divider());
-            var statsRow = Ui.SettingRow("Session Stats", null,
-                Ui.Switch(stats.ShowPage, v => { stats.ShowPage = v; _app.Save(); _app.Plugins.RaiseChanged(); }));
-            Ui.Anchor(statsRow, "settings.statspage");
-            pages.Children.Add(statsRow);
-            pages.Children.Add(Ui.Divider());
-            var grrRow = Ui.SettingRow("GRR League", null,
-                Ui.Switch(grr.ShowPage, v => { grr.ShowPage = v; _app.Save(); _app.Plugins.RaiseChanged(); }),
-                more: "Your league's next race, standings, results and schedule.");
-            Ui.Anchor(grrRow, "settings.grr");
-            pages.Children.Add(grrRow);
+            if (pages.Children.Count > 0) pages.Children.Add(Ui.Divider());
+            var row = Ui.SettingRow(title, null, Ui.Switch(on, v => { set(v); _app.Save(); _app.Plugins.RaiseChanged(); }), more: more);
+            Ui.Anchor(row, anchor);
+            pages.Children.Add(row);
         }
-        BuildAboutAndUpdates(Group(app, "About and updates", "settings.updates"));
-    }
-
-    private static StackPanel Group(StackPanel section, string title, string anchor, int columns = 1)
-    {
-        var group = new SettingsFlow { FillRows = true, MaxColumns = columns, MinColumnWidth = 250, Margin = new Thickness(0, section.Children.Count > 1 ? 14 : 3, 0, 0) };
-        group.Children.Add(new TextBlock { Text = title, Style = Ui.Res<Style>("Eyebrow"), Margin = new Thickness(0, 3, 0, 0) });
-        Ui.Anchor(group, anchor);
-        section.Children.Add(group);
-        return group;
+        Add("Sim Racing Tools", "settings.simtools", sim.ShowPage, v => sim.ShowPage = v);
+        Add("Setup Manager", "settings.setupspage", sim.Setups.ShowPage, v => sim.Setups.ShowPage = v);
+        Add("iRacing Controller", "settings.controllerpage", sim.IracingController.ShowPage, v => sim.IracingController.ShowPage = v);
+        Add("iRacing Overlay", "settings.overlaypage", sim.Hud.ShowPage, v => sim.Hud.ShowPage = v, "Hiding the page doesn't turn the overlay off.");
+        Add("Session Stats", "settings.statspage", stats.ShowPage, v => stats.ShowPage = v);
+        Add("GRR League", "settings.grr", grr.ShowPage, v => grr.ShowPage = v, "Your league's next race, standings, results and schedule.");
     }
 
     private void BuildStartup(StackPanel startup)
@@ -382,20 +452,62 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         window.Children.Add(Ui.SettingRow("Quit", AppIdentity.Pick("Keybinds, the overlay and automatic placements stop until it's started again.", "Keybinds and the overlay stop until it's started again.", null), quit, more: AppIdentity.IsTecnica ? "With fan control on, it asks first whether a small helper keeps your fan curves running or the fans go back to the BIOS / driver." : null));
     }
 
+    private const int QuickThemes = 8;
+
     private void BuildAppearance()
     {
-        var look = Section("Appearance", "settings.look");
-        var themeRow = Ui.SettingRow("Theme", null, AppThemeSource.Face(_app, Build));
-        Ui.Anchor(themeRow, "settings.theme");
-        look.Children.Add(themeRow);
-        look.Children.Add(Ui.Divider());
+        var look = Section("Theme", "settings.look", "settings.theme");
+        var source = new AppThemeSource(_app);
+        var applied = source.Entries.FirstOrDefault(e => e.Id == source.Applied) ?? source.Entries[0];
+        var browse = Ui.LabeledButton("I.Palette", "All themes and teams…", () => _ = ThemeWindow.Open(this, new AppThemeSource(_app), Build));
+        look.Children.Add(Ui.SettingRow(applied.Name, applied.Part is null ? "In use" : $"In use ({applied.GroupLabel})", browse));
+        var picks = new List<ThemeEntry> { applied };
+        picks.AddRange(source.Entries.Where(e => e.Part is null && e.Id != applied.Id));
+        picks.AddRange(source.Entries.Where(e => e.Part == ThemeEntry.Themes && e.Id != applied.Id).Take(Math.Max(0, QuickThemes - picks.Count)));
+        var wrap = new WrapPanel { Margin = new Thickness(0, 6, 0, 4) };
+        double pixels = WindowScale.Of(_window) * (ScreenshotRunner.DrawsAt96 ? 1 : VisualTreeHelper.GetDpi(_window).DpiScaleX);
+        foreach (var entry in picks.Take(QuickThemes))
+            wrap.Children.Add(ThemeTile(source, entry, entry.Id == applied.Id, pixels));
+        look.Children.Add(wrap);
 
+        var motion = Section("Motion");
         string animationNote = SystemParameters.ClientAreaAnimation
             ? $"Page transitions, card entrances, spinning fan icons. Nothing animates while {AppIdentity.Name} is in the tray." + (PcClass.Weak ? " This PC gets a lighter version: 30 frames a second, no blur." : "")
             : "Windows' “Animation effects” setting is off, so animations stay off.";
         var anim = Ui.Switch(U.Animations, v => { U.Animations = v; _app.Save(); NavIcon.RefreshAll(); Motion.Refresh(); });
         anim.IsEnabled = SystemParameters.ClientAreaAnimation;
-        look.Children.Add(TickRow("Animations", anim, SystemParameters.ClientAreaAnimation ? "Off in the tray" : "Off in Windows", more: animationNote));
+        motion.Children.Add(TickRow("Animations", anim, SystemParameters.ClientAreaAnimation ? "Off in the tray" : "Off in Windows", more: animationNote));
+    }
+
+    private FrameworkElement ThemeTile(AppThemeSource source, ThemeEntry entry, bool inUse, double pixels)
+    {
+        const double width = 132, design = 160;
+        var thumb = new Border { CornerRadius = ThemeManager.Round(7), ClipToBounds = true };
+        try
+        {
+            var face = source.Thumb(entry, design, Math.Round(design * 0.68), pixels);
+            face.Width = design;
+            thumb.Child = new Viewbox { Stretch = Stretch.Uniform, Child = face };
+        }
+        catch (Exception ex) { App.LogError(ex); }
+        var frame = new Border { CornerRadius = ThemeManager.Round(10), Padding = new Thickness(inUse ? 2 : 3), BorderThickness = inUse ? new Thickness(Hairline.Pixels(2, Hairline.Scale)) : Hairline.Edges(), Child = thumb };
+        frame.SetResourceReference(Border.BorderBrushProperty, inUse ? "Accent" : "Line");
+        var name = TextFit.TipWhenTrimmed(new TextBlock { Text = ThemeMarks.ShortName(entry.Name), FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center, Margin = new Thickness(2, 0, 2, 5) });
+        name.SetResourceReference(TextBlock.ForegroundProperty, inUse ? "Heading" : "Text");
+        var button = new Button
+        {
+            Style = Ui.Res<Style>("Btn"), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), Width = width,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 8, 8), Content = new StackPanel { Children = { name, frame } },
+            ToolTip = inUse ? $"{entry.Name} (in use)" : $"Use {entry.Name}",
+        };
+        System.Windows.Automation.AutomationProperties.SetName(button, entry.Name);
+        if (!inUse)
+        {
+            button.MouseEnter += (_, _) => frame.SetResourceReference(Border.BorderBrushProperty, "LineStrong");
+            button.MouseLeave += (_, _) => frame.SetResourceReference(Border.BorderBrushProperty, "Line");
+            button.Click += (_, _) => { source.Apply(entry); Build(); };
+        }
+        return button;
     }
 
     private void BuildPerformance()
@@ -502,35 +614,40 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         return grid;
     }
 
-    private TextBlock _diagStatus = new();
+    private TextBlock _diagStatus = new(), _helpStatus = new();
+
+    private static StackPanel Pair(params Button[] buttons)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            buttons[i].Margin = new Thickness(i == 0 ? 0 : Ui.ButtonGap, 0, 0, 0);
+            row.Children.Add(buttons[i]);
+        }
+        return row;
+    }
+
+    private void BuildSensorTools(StackPanel section)
+    {
+        var rescan = Ui.LabeledButton("I.Search", "Rescan", Rescan);
+        rescan.ToolTip = "Closes the sensor drivers and opens them again, so new or missing temperature sensors, fans and fan controllers are detected. Fans follow the BIOS for a moment meanwhile.";
+        Ui.Anchor(rescan, "settings.rescan");
+        var refresh = Ui.LabeledButton("I.Refresh", "Read now", () =>
+        {
+            _app.Hardware.RefreshNow();
+            DiagStatus(_app.Hardware.Running ? "Reading every sensor and fan now." : "The sensors are idle (nothing is using them), so there's nothing to refresh.");
+        });
+        refresh.ToolTip = "Reads every sensor and fan now instead of waiting for the next update";
+        section.Children.Add(Ui.SettingRow("Sensors and fans", "Rescan briefly hands fans back to the BIOS.", Pair(rescan, refresh)));
+        _diagStatus = StatusLine();
+        section.Children.Add(_diagStatus);
+    }
+
+    private static TextBlock StatusLine() => new() { Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 2, 0, 0) };
 
     private void BuildDiagnostics()
     {
-        var section = Section("Diagnostics", "settings.diagnostics");
-        static StackPanel Pair(params Button[] buttons)
-        {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            for (int i = 0; i < buttons.Length; i++)
-            {
-                buttons[i].Margin = new Thickness(i == 0 ? 0 : Ui.ButtonGap, 0, 0, 0);
-                row.Children.Add(buttons[i]);
-            }
-            return row;
-        }
-        if (AppIdentity.IsTecnica)
-        {
-            var rescan = Ui.LabeledButton("I.Search", "Rescan", Rescan);
-            rescan.ToolTip = "Closes the sensor drivers and opens them again, so new or missing temperature sensors, fans and fan controllers are detected. Fans follow the BIOS for a moment meanwhile.";
-            Ui.Anchor(rescan, "settings.rescan");
-            var refresh = Ui.LabeledButton("I.Refresh", "Read now", () =>
-            {
-                _app.Hardware.RefreshNow();
-                DiagStatus(_app.Hardware.Running ? "Reading every sensor and fan now." : "The sensors are idle (nothing is using them), so there's nothing to refresh.");
-            });
-            refresh.ToolTip = "Reads every sensor and fan now instead of waiting for the next update";
-            section.Children.Add(Ui.SettingRow("Sensors and fans", "Rescan briefly hands fans back to the BIOS.", Pair(rescan, refresh)));
-            section.Children.Add(Ui.Divider());
-        }
+        var section = Section("Get help", "settings.diagnostics");
         var export = Ui.LabeledButton("I.Save", "Export report…", () => _ = ExportReportAsync());
         export.ToolTip = "Saves a text report (versions, detected hardware, fans, sensors, plugins, settings counts, recent errors) to share when asking for help";
         Ui.Anchor(export, "settings.report");
@@ -542,14 +659,24 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         logs.ToolTip = $"Opens the settings folder with error.log selected (problems {AppIdentity.Name} ran into)";
         Ui.Anchor(logs, "settings.logs");
         section.Children.Add(Ui.SettingRow("Error log", null, Pair(logs)));
-        _diagStatus = new TextBlock { Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 2, 0, 0) };
-        section.Children.Add(_diagStatus);
+        _helpStatus = StatusLine();
+        section.Children.Add(_helpStatus);
+        var links = Section("Community");
+        var discord = Ui.LabeledButton("I.External", "Discord", () => Ui.OpenUrl(UpdateService.DiscordInvite), "GhostButton");
+        var project = Ui.LabeledButton("I.External", "Project page", () => Ui.OpenUrl(UpdateService.ProjectPage), "GhostButton");
+        links.Children.Add(Ui.SettingRow("Questions, ideas and news", null, Pair(discord, project)));
     }
 
     private void DiagStatus(string text)
     {
         _diagStatus.Text = text;
         _diagStatus.Visibility = Visibility.Visible;
+    }
+
+    private void HelpStatus(string text)
+    {
+        _helpStatus.Text = text;
+        _helpStatus.Visibility = Visibility.Visible;
     }
 
     private void Rescan()
@@ -575,7 +702,7 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
             else
             {
                 OpenFolder(ConfigStore.Folder);
-                DiagStatus("No errors logged so far (there's no error.log).");
+                HelpStatus("No errors logged so far (there's no error.log).");
             }
         }
         catch { OpenFolder(ConfigStore.Folder); }
@@ -592,18 +719,18 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true)
             return;
-        DiagStatus("Collecting…");
+        HelpStatus("Collecting…");
         try
         {
             string report = await DiagnosticReport.BuildAsync(_app, full: true);
             await File.WriteAllTextAsync(dialog.FileName, report);
-            DiagStatus($"Report saved as {Path.GetFileName(dialog.FileName)}.");
+            HelpStatus($"Report saved as {Path.GetFileName(dialog.FileName)}.");
             _app.Notify("Diagnostic report saved", Path.GetFileName(dialog.FileName), NoticeKind.Success);
         }
         catch (Exception ex)
         {
-            DiagStatus("");
-            _diagStatus.Visibility = Visibility.Collapsed;
+            HelpStatus("");
+            _helpStatus.Visibility = Visibility.Collapsed;
             _app.Notify("Couldn't save the report", ex.Message, NoticeKind.Error, important: true);
         }
     }
@@ -625,7 +752,7 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
                     await Task.Delay(100);
                 }
             }
-            DiagStatus("System information copied. Paste it into your message.");
+            HelpStatus("System information copied. Paste it into your message.");
         }
         catch (Exception ex)
         {
@@ -635,7 +762,7 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
 
     private void BuildData()
     {
-        var section = Section("Data and configuration", "settings.data");
+        var section = Section("Your settings", "settings.data");
         var transfer = new StackPanel { Orientation = Orientation.Horizontal };
         var export = Ui.LabeledButton("I.Save", "Export…", () => ExportSettings());
         export.ToolTip = "Saves every setting (theme, window placements, fan curves and presets, overlay, keybinds, plugins, layouts…) to a file";
@@ -647,7 +774,6 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         var transferRow = Ui.SettingRow("Export / import settings",
             $"Import keeps a copy of yours and restarts {AppIdentity.Name}.",
             transfer);
-        Grid.SetIsSharedSizeScope(transferRow, true);
         Ui.Anchor(transferRow, "settings.export");
         section.Children.Add(transferRow);
         section.Children.Add(Ui.Divider());
@@ -656,17 +782,18 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         folder.ToolTip = TextCase.PathTip(ConfigStore.Folder);
         var fileRow = Ui.SettingRow("Settings file", AppIdentity.Pick(
             "Your settings, the error log and backups made by Reset and Import, all in one folder.",
-            "Your settings, the error log, backups made by Reset and Import, and iRacing backups, all in one folder.",
-            "Your settings, designs, the error log and backups made by Reset and Import, all in one folder."), folder);
-        Grid.SetIsSharedSizeScope(fileRow, true);
+            "Your settings, error log, backups and iRacing backups, all in one folder.",
+            "Your settings, designs, error log and backups, all in one folder."), folder);
         Ui.Anchor(fileRow, "settings.folder");
         section.Children.Add(fileRow);
         section.Children.Add(Ui.Divider());
         if (AppIdentity.IsVelocita)
             section.Children.Add(StorageFold());
-        var danger = new TextBlock { Text = "Reset and uninstall", Style = Ui.Res<Style>("Eyebrow"), Margin = new Thickness(0, 14, 0, 2) };
-        danger.SetResourceReference(TextBlock.ForegroundProperty, "DangerDeep");
-        section.Children.Add(danger);
+    }
+
+    private void BuildReset()
+    {
+        var section = Section("Reset and uninstall");
         section.Children.Add(ResetRow());
         section.Children.Add(Ui.Divider());
         section.Children.Add(UninstallRow());
@@ -796,7 +923,8 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
             pawn.Children.Add(install);
         }
         access.Children.Add(pawn);
-        access.Children.Add(Explainer());
+        if (pawnOk) Ui.Anchor(pawn, "settings.pawnio");
+        else access.Children.Add(Explainer());
         access.Children.Add(Ui.Divider());
         var hw = _app.Hardware;
         var catalog = hw.Catalog;
@@ -804,6 +932,8 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         access.Children.Add(StatusRow("Sensors", sensorAccess,
             hw.OpenError ?? (!hw.Running ? "Idle: no plugin or open page needs them right now."
                 : $"{Core.SimRacing.Race.RaceFormat.Count(catalog?.Temperatures.Count ?? 0, "temperature sensor")} and {Core.SimRacing.Race.RaceFormat.Count(catalog?.Fans.Count ?? 0, "fan")} detected.")));
+        access.Children.Add(Ui.Divider());
+        BuildSensorTools(access);
     }
 
     private FrameworkElement Explainer()
@@ -839,39 +969,18 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
 
     private StackPanel _updates = new();
 
-    private void BuildAboutAndUpdates(StackPanel section)
+    private void BuildAbout(StackPanel section)
     {
-        var about = new Grid { Margin = new Thickness(0, 6, 0, 6) };
-        Ui.Anchor(about, "settings.about");
-        about.ColumnDefinitions.Add(new ColumnDefinition());
-        about.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var text = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
-        text.Children.Add(new TextBlock { Text = $"{AppIdentity.Name} {UpdateService.Tag(_app.Updates.Installed)}", Style = Ui.Res<Style>("Body"), FontWeight = FontWeights.SemiBold });
-        if (_app.Demo) text.Children.Add(Ui.Text("Demo data", "Caption"));
-        about.Children.Add(text);
-        var project = Ui.LabeledButton("I.External", "Project page", () => Ui.OpenUrl(UpdateService.ProjectPage), "GhostButton");
         var changelog = Ui.LabeledButton("I.FileText", "Changelog", () => ChangelogDialog.Show(_window, _app.Updates, null, justUpdated: false), "GhostButton");
-        changelog.Margin = Ui.AfterButton;
-        var discord = Ui.LabeledButton("I.External", "Discord", () => Ui.OpenUrl(UpdateService.DiscordInvite), "GhostButton");
-        discord.Margin = Ui.AfterButton;
-        var links = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        links.Children.Add(changelog);
-        links.Children.Add(discord);
-        links.Children.Add(project);
-        Grid.SetColumn(links, 1);
-        about.Children.Add(links);
-        section.Children.Add(about);
-        section.Children.Add(Ui.Divider());
-        _updates = Flow();
-        section.Children.Add(_updates);
-        FillUpdates();
+        var version = Ui.SettingRow($"{AppIdentity.Name} {UpdateService.Tag(_app.Updates.Installed)}", _app.Demo ? "Demo data" : null, Pair(changelog));
+        section.Children.Add(version);
     }
 
     private void FillUpdates()
     {
         var u = _app.Updates;
         _updates.Children.Clear();
-        _updates.Children.Add(new TextBlock { Text = "Updates", Style = Ui.Res<Style>("Eyebrow"), Margin = new Thickness(0, 6, 0, 3) });
+        if (_rail.TryGetValue(UpdatesId, out var railRow)) railRow.Caption.Text = UpdateCaption();
 
         if (u.Available && u.Latest is { } r)
         {
@@ -926,11 +1035,12 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
 
     public IEnumerable<(string Name, Func<Task> Enter)> ScreenshotStates()
     {
-        yield return ("data-section", () =>
-        {
-            ShowSection("data");
-            return Task.CompletedTask;
-        });
+        foreach (var tab in Categories().Where(t => t.Id is not (GeneralId or ModelsId)))
+            yield return ("tab-" + tab.Id, () =>
+            {
+                ShowCategory(tab.Id);
+                return Task.CompletedTask;
+            });
         yield return ("storage-open", () =>
         {
             _openStorage?.Invoke();
@@ -957,12 +1067,12 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         {
             yield return ("models", () =>
             {
-                _ = OpenModelsAsync();
+                ShowCategory(ModelsId);
                 return Task.Delay(1500);
             });
             yield return ("models-closed", () =>
             {
-                _window.CloseModal(false);
+                ShowCategory(GeneralId);
                 return Task.CompletedTask;
             });
         }
@@ -1069,10 +1179,9 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         var button = Ui.LabeledButton("I.Undo", $"Reset {AppIdentity.Name}", () => _ = ResetAsync(), "DangerButton");
         button.ToolTip = "Asks first. Your current settings are kept as a copy in the settings folder.";
         var row = Ui.SettingRow("Reset to defaults",
-            AppIdentity.Pick("Every setting, profile, layout and fan curve.", "Every setting, overlay layout and preset.", "Every setting. Your designs and versions stay.")
-                + $" {AppIdentity.Name} restarts; a copy of your settings is kept.",
+            AppIdentity.Pick("Every setting, profile, layout and fan curve.", "Every setting, overlay layout and preset.", "Every setting; your designs stay.")
+                + " Restarts and keeps a backup.",
             button);
-        Grid.SetIsSharedSizeScope(row, true);
         Ui.Anchor(row, "settings.reset");
         return row;
     }
@@ -1116,7 +1225,6 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         var row = Ui.SettingRow("Uninstall",
             $"Deletes {AppIdentity.ExeName}, your settings and everything {AppIdentity.Name} saved on this PC.",
             button);
-        Grid.SetIsSharedSizeScope(row, true);
         Ui.Anchor(row, "settings.uninstall");
         return row;
     }
@@ -1165,23 +1273,17 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         return notice;
     }
 
-    private StackPanel Section(string title, string? anchor = null, bool wide = false)
+    private StackPanel Section(string title, string? anchor = null, string? innerAnchor = null)
     {
         var stack = Flow();
-        var outer = new StackPanel { Children = { Ui.SectionHeader(title, null), stack } };
-        if (!wide)
-        {
-            if (anchor is not null) Ui.Anchor(outer, anchor);
-            _sections.Children.Add(outer);
-            return stack;
-        }
-        var card = new Tile { Style = Ui.Res<Style>("Card"), Child = outer, Margin = new Thickness(0, 0, 0, Ui.PanelSpacing) };
+        if (innerAnchor is not null) Ui.Anchor(stack, innerAnchor);
+        var card = new Tile { Style = Ui.Res<Style>("Card"), Margin = new Thickness(0, 0, 0, Ui.PanelSpacing), Child = new StackPanel { Children = { Ui.SectionHeader(title, null), stack } } };
         if (anchor is not null) Ui.Anchor(card, anchor);
-        _body.Children.Insert(_body.Children.IndexOf(_sectionsCard), card);
+        _sections.Children.Add(card);
         return stack;
     }
 
-    private static SettingsFlow Flow() => new() { FillRows = true, MaxColumns = 1 };
+    private static SettingsFlow Flow() => new() { FillRows = true, MaxColumns = 1, ShareControlLane = false };
 
     private enum AccessState { Working, Limited, Unavailable, Idle, Demo }
 

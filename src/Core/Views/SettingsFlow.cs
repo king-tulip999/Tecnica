@@ -23,6 +23,7 @@ internal sealed class SettingsFlow : StackPanel
     public int MaxColumns { get; init; } = 3;
     public double ColumnGap { get; init; } = 26;
     public bool FillRows { get; init; }
+    public bool ShareControlLane { get; init; } = true;
 
     private const double RuleSpace = 4;
 

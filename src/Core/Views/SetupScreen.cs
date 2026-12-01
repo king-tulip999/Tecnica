@@ -11,11 +11,13 @@ using Core.Theme;
 
 namespace Core.Views;
 
-internal sealed class SetupScreen : UserControl
+internal sealed partial class SetupScreen : UserControl
 {
     private readonly AppServices _app;
     private readonly bool _firstRun;
     private readonly Action _done;
+    private readonly Action<string>? _open;
+    private bool _welcome;
     private readonly Border _host = new();
     private StartupState? _startup;
     private SetupModelPicker? _models;
@@ -23,11 +25,13 @@ internal sealed class SetupScreen : UserControl
 
     private const double PanelWidth = 340, FootHeight = 72, MarkHeight = 112, MarkTop = 150, WordHeight = 33;
 
-    public SetupScreen(AppServices app, bool firstRun, Action done)
+    public SetupScreen(AppServices app, bool firstRun, Action done, Action<string>? open = null, bool welcome = false)
     {
         _app = app;
         _firstRun = firstRun;
         _done = done;
+        _open = open;
+        _welcome = welcome;
         Content = new Grid { Children = { new TopographyBackdrop(), _host } };
         Loaded += (_, _) => { Unsubscribe(); ThemeManager.Changed += Build; };
         Unloaded += (_, _) => Unsubscribe();
@@ -41,17 +45,20 @@ internal sealed class SetupScreen : UserControl
     {
         Background = Ui.Res<Brush>("WindowBg");
         var body = new Grid { LayoutTransform = new ScaleTransform(1 / WindowScale.Base, 1 / WindowScale.Base) };
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PanelWidth) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = _welcome ? new GridLength(0) : new GridLength(PanelWidth) });
         body.ColumnDefinitions.Add(new ColumnDefinition());
         body.RowDefinitions.Add(new RowDefinition());
         body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(FootHeight) });
-        var panel = BrandPanel();
-        Grid.SetRowSpan(panel, 2);
-        body.Children.Add(panel);
-        var main = AppIdentity.IsGraphica ? GraphicaMain() : AppIdentity.IsVelocita ? VelocitaMain() : TecnicaMain();
+        if (!_welcome)
+        {
+            var panel = BrandPanel();
+            Grid.SetRowSpan(panel, 2);
+            body.Children.Add(panel);
+        }
+        var main = _welcome ? WelcomeMain() : AppIdentity.IsGraphica ? GraphicaMain() : AppIdentity.IsVelocita ? VelocitaMain() : TecnicaMain();
         Grid.SetColumn(main, 1);
         body.Children.Add(main);
-        var foot = Footer();
+        var foot = _welcome ? WelcomeFooter() : Footer();
         Grid.SetColumn(foot, 1);
         Grid.SetRow(foot, 1);
         body.Children.Add(foot);
@@ -124,13 +131,15 @@ internal sealed class SetupScreen : UserControl
         finish.Click += (_, _) =>
         {
             _models?.DownloadPicked();
-            _done();
+            if (_firstRun) ShowWelcome();
+            else _done();
         };
         DockPanel.SetDock(finish, Dock.Right);
         foot.Children.Add(finish);
         if (graphica && _models is not null)
         {
             var all = _models.AllButton;
+            if (all.Parent is Panel old) old.Children.Remove(all);
             all.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(all, Dock.Left);
             foot.Children.Add(all);
@@ -149,7 +158,7 @@ internal sealed class SetupScreen : UserControl
     private void FinishLabel()
     {
         if (_finishText is null) return;
-        _finishText.Text = !_firstRun ? "Done" : _models is { HasPicks: true } ? "Download and open app" : "Open app";
+        _finishText.Text = !_firstRun ? "Done" : _models is { HasPicks: true } ? "Download and get started" : "Get started";
         System.Windows.Automation.AutomationProperties.SetName((DependencyObject)_finishText.Parent ?? _finishText, _finishText.Text);
     }
 

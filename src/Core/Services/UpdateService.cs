@@ -190,7 +190,7 @@ internal sealed partial class UpdateService
                 {
                     S.NotifiedVersion = Latest.Tag;
                     _app.Notify("Update available", auto ? $"It installs by itself when {AppIdentity.Name} isn't in use, or install it now from the title bar."
-                        : "Install it from the title bar or Settings → About and updates.", NoticeKind.Info, important: !auto);
+                        : "Install it from the title bar or Settings → Updates and about.", NoticeKind.Info, important: !auto);
                 }
                 if (auto) TryAutoInstall();
             }

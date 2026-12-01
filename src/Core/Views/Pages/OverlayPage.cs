@@ -523,7 +523,7 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
         var hotkey = HotkeyEditor("overlay", () => O.Hotkey, hk => O.Hotkey = hk);
         Ui.SettingDefault D(Func<bool> same, Action reset, string shown) => new(same, () => { reset(); Changed(); BuildSettings(); }, shown);
         var general = new List<FrameworkElement>();
-        general.Add(Anchored(Ui.SettingRow("Update rate", "All layouts. Sensors follow Settings → Performance.",
+        general.Add(Anchored(Ui.SettingRow("Update rate", "All layouts. Sensors follow Settings → Hardware.",
             Ui.Segmented(new[] { "4 " + Units.Hz, "2 " + Units.Hz, "1 " + Units.Hz }, O.UpdateIntervalMs switch { <= 250 => 0, >= 1000 => 2, _ => 1 },
                 i => { O.UpdateIntervalMs = i switch { 0 => 250, 2 => 1000, _ => 500 }; _refresh.Interval = TimeSpan.FromMilliseconds(RefreshMs); Changed(); }, "Rate",
                 new[] { "Smoothest numbers, slightly more CPU", "Redraws twice a second", "The lightest; numbers jump less" }),

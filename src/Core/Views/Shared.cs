@@ -955,6 +955,7 @@ internal static class Ui
         {
             if (grid.ActualWidth <= 0) return;
             bool fill = grid.Parent is SettingsFlow { FillRows: true };
+            bool share = grid.Parent is SettingsFlow { ShareControlLane: true };
             bool spare = !fill && grid.ActualWidth > SettingLabelMax + SettingControlLane + 0.5;
             if (fill)
             {
@@ -965,7 +966,7 @@ internal static class Ui
                     label.Width = new GridLength(1, GridUnitType.Star);
                     lane.Width = GridLength.Auto;
                     lane.MaxWidth = double.PositiveInfinity;
-                    lane.SharedSizeGroup = SettingLaneGroup;
+                    lane.SharedSizeGroup = share ? SettingLaneGroup : null;
                     rest.Width = new GridLength(0);
                 }
             }
@@ -974,7 +975,7 @@ internal static class Ui
                 rest.Width = spare ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
                 lane.Width = spare ? GridLength.Auto : new GridLength(1000, GridUnitType.Star);
                 lane.MaxWidth = spare ? double.PositiveInfinity : SettingControlLane;
-                lane.SharedSizeGroup = spare ? SettingLaneGroup : null;
+                lane.SharedSizeGroup = spare && share ? SettingLaneGroup : null;
             }
             fe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             string key = title + "\n" + description + "\n" + text.Children.Count;

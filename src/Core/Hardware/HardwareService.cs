@@ -1144,7 +1144,7 @@ internal sealed partial class HardwareService : IDisposable
         {
             CpuTempMissing = true;
             Raise("CPU temperature isn't available", PawnIoLikelyMissing
-                ? "Reading CPU temps (and motherboard fans) needs the free PawnIO driver. Install it from Settings → Hardware access, then restart Tecnica."
+                ? "Reading CPU temps (and motherboard fans) needs the free PawnIO driver. Install it from Settings → Hardware, then restart Tecnica."
                 : "PawnIO is installed, but the CPU's sensors didn't answer. Restart Tecnica; if it stays missing, this CPU may not be supported by the sensor library yet.");
         }
         if (_gpu is null)

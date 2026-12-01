@@ -32,4 +32,6 @@ public class Icon : Control
         get => (Brush?)GetValue(FillProperty);
         set => SetValue(FillProperty, value);
     }
+
+    protected override Geometry? GetLayoutClip(Size layoutSlotSize) => ClipToBounds ? base.GetLayoutClip(layoutSlotSize) : null;
 }

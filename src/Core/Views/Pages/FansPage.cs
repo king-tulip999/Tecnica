@@ -276,12 +276,12 @@ internal sealed class FansPage : UserControl, IPage, IScreenshotStates, ICancelE
         else if (onlyGpu)
             _banners.Children.Add(Banner("I.Info", "ApricotSoft", "Only your graphics card's fans were found",
                 _app.Hardware.PawnIoLikelyMissing
-                    ? "Case, CPU and pump fans on the motherboard need the free PawnIO driver to be seen. Install it from Settings → Hardware access, then restart Tecnica."
-                    : "Case, CPU and pump fans are read through the motherboard's fan controller chip, and it didn't answer. Make sure PawnIO is installed (Settings → Hardware access) and restart Tecnica. If it still shows only the graphics card, the board's chip isn't supported by the sensor library yet; fan hubs controlled by their own software (e.g. iCUE, NZXT CAM) also can't be controlled here.",
+                    ? "Case, CPU and pump fans on the motherboard need the free PawnIO driver to be seen. Install it from Settings → Hardware, then restart Tecnica."
+                    : "Case, CPU and pump fans are read through the motherboard's fan controller chip, and it didn't answer. Make sure PawnIO is installed (Settings → Hardware) and restart Tecnica. If it still shows only the graphics card, the board's chip isn't supported by the sensor library yet; fan hubs controlled by their own software (e.g. iCUE, NZXT CAM) also can't be controlled here.",
                 ("Hardware access", () => _window.GoTo("settings", "settings.access"))));
         else if (_app.Hardware.PawnIoLikelyMissing)
             _banners.Children.Add(Banner("I.Info", "ApricotSoft", "Motherboard fans may be missing",
-                "Reading CPU temperatures and motherboard fan headers needs the free PawnIO driver. Install it from Settings → Hardware access, then restart Tecnica.",
+                "Reading CPU temperatures and motherboard fan headers needs the free PawnIO driver. Install it from Settings → Hardware, then restart Tecnica.",
                 ("Hardware access", () => _window.GoTo("settings", "settings.access"))));
         ShowOffState();
     }
@@ -628,7 +628,7 @@ internal sealed class FansPage : UserControl, IPage, IScreenshotStates, ICancelE
         {
             var text = _app.Hardware.Catalog?.Fans.Count > 0
                 ? "Every fan is hidden. Use “Hidden fans” below to bring some back."
-                : "No fans were detected. Motherboard fan headers need the PawnIO driver (Settings → Hardware access); some boards and newer graphics cards don't expose fan control at all.";
+                : "No fans were detected. Motherboard fan headers need the PawnIO driver (Settings → Hardware); some boards and newer graphics cards don't expose fan control at all.";
             _fanMessage.Content = new Tile { Style = Ui.Res<Style>("Card"), Margin = new Thickness(0, 0, 0, Ui.PanelSpacing), Child = Ui.Text(text, "Muted") };
             _fansCard.Visibility = Visibility.Collapsed;
             return;
