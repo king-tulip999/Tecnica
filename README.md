@@ -96,7 +96,7 @@ Only what you set up. Tecnica hands the fans back to the BIOS when it quits. If 
 <summary><b>How do updates work?</b></summary>
 <br>
 
-Tecnica checks for updates in Settings → Application → About and updates. **Install and restart** downloads, verifies and swaps the exe. Your settings are kept.
+Tecnica checks for updates in Settings → Updates. **Install and restart** downloads, verifies and swaps the exe. Your settings are kept.
 </details>
 
 <details>

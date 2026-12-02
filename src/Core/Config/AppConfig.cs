@@ -209,6 +209,8 @@ public sealed class UiSettings
 
     public bool DesignQuitAskOff { get; set; }
 
+    public string? PictureFolder { get; set; }
+
     public bool HomeOfferOff { get; set; }
 
     public AppTheme Theme { get; set; } = AppTheme.Glow;

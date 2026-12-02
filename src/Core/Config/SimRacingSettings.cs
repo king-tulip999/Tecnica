@@ -134,6 +134,10 @@ public sealed class IracingControllerSettings
 
     public HashSet<string> IgnoredFindings { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    public HashSet<string> SetupTicked { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public HashSet<string> SetupTold { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     public Dictionary<string, string> SavedLayout { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public List<string> CollapsedSections { get; set; } = new();

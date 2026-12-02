@@ -23,7 +23,7 @@ internal sealed partial class SetupScreen : UserControl
     private SetupModelPicker? _models;
     private TextBlock? _finishText;
 
-    private const double PanelWidth = 340, FootHeight = 72, MarkHeight = 112, MarkTop = 150, WordHeight = 33;
+    private const double PanelWidth = 340, FootHeight = 72, MarkTop = 150, WordHeight = 33;
 
     public SetupScreen(AppServices app, bool firstRun, Action done, Action<string>? open = null, bool welcome = false)
     {
@@ -80,14 +80,9 @@ internal sealed partial class SetupScreen : UserControl
     private FrameworkElement BrandPanel()
     {
         var top = new StackPanel { Margin = new Thickness(0, MarkTop, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
-        var mark = new BrandMark { Trimmed = true, Height = MarkHeight, HorizontalAlignment = HorizontalAlignment.Center };
-        mark.SetResourceReference(BrandMark.ForegroundProperty, "LogoFg");
-        mark.SetResourceReference(BrandMark.AccentProperty, "LogoAccent");
-        top.Children.Add(mark);
         var word = new WordmarkText();
         Ui.FitWordmark(word, WordHeight);
         word.HorizontalAlignment = HorizontalAlignment.Center;
-        word.Margin = new Thickness(0, 22, 0, 0);
         top.Children.Add(word);
         top.Children.Add(new DividerLine { Margin = new Thickness(0, 8, 0, 0) });
 

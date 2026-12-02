@@ -6,11 +6,8 @@ namespace Core.Views;
 
 internal static class OldAppDialog
 {
-    public static void CheckLater(MainWindow window, AppServices app)
-    {
-        if (app.Demo || AppIdentity.IsGraphica || app.Config.Ui.OldAppNoticeOff) return;
-        _ = Run(window, app);
-    }
+    public static Task CheckLater(MainWindow window, AppServices app) =>
+        app.Demo || AppIdentity.IsGraphica || app.Config.Ui.OldAppNoticeOff ? Task.CompletedTask : Run(window, app);
 
     private static async Task Run(MainWindow window, AppServices app)
     {

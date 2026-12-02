@@ -90,9 +90,10 @@ internal static class ThemeManager
     private static Color Faded(Color color, double opacity) =>
         opacity >= 1 ? color : Color.FromArgb((byte)Math.Round(color.A * opacity), color.R, color.G, color.B);
 
-    public static void Apply(AppTheme theme)
+    public static void Apply(AppTheme theme) => Apply(Themes.For(theme));
+
+    internal static void Apply(ThemeSpec spec)
     {
-        var spec = Themes.For(theme);
         if (_applied is not null && spec != Current) Changing?.Invoke();
         if (_applied is not null) Applying?.Invoke();
         Current = spec;

@@ -57,9 +57,7 @@
     <Compile Include="$(DevKitFolder)**\*.cs" Link="DevKit\%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(DevKitFolder)SimRacing\IracingFiles\demo-values.json" LogicalName="Core.SimRacing.IracingFiles.demo-values.json" />
     <EmbeddedResource Include="$(DevKitFolder)LiveryShop\LiveryMonkey.js" LogicalName="livery-monkey.js" />
-    <EmbeddedResource Include="$(DevKitFolder)LiveryShop\LiveryTagger.js" LogicalName="livery-tagger.js" />
-    <EmbeddedResource Include="$(DevKitFolder)LiveryShop\CarStepper.js" LogicalName="car-stepper.js" />
-  </ItemGroup>
+    <EmbeddedResource Include="$(DevKitFolder)LiveryShop\LiveryTagger.js" LogicalName="livery-tagger.js" />  </ItemGroup>
 
   <ItemGroup>
     <!-- iRacing settings catalog (Sim Racing Tools → iRacing Controller). -->

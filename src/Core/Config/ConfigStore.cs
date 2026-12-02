@@ -283,6 +283,8 @@ public static class ConfigStore
         iracing.IgnoredValues = IgnoreCase(iracing.IgnoredValues);
         iracing.SavedLayout = IgnoreCase(iracing.SavedLayout);
         iracing.IgnoredFindings = new HashSet<string>(iracing.IgnoredFindings ?? new HashSet<string>(), StringComparer.OrdinalIgnoreCase);
+        iracing.SetupTicked = new HashSet<string>((iracing.SetupTicked ?? new HashSet<string>()).Where(x => x is not null), StringComparer.OrdinalIgnoreCase);
+        iracing.SetupTold = new HashSet<string>((iracing.SetupTold ?? new HashSet<string>()).Where(x => x is not null), StringComparer.OrdinalIgnoreCase);
     }
 
     private static Dictionary<string, string> IgnoreCase(Dictionary<string, string>? values)

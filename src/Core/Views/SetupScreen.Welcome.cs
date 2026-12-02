@@ -16,6 +16,7 @@ internal sealed partial class SetupScreen
     private sealed record WelcomeStep(string Title, string Text);
 
     private const double CardTitleSize = 20, CardTextSize = 16.5, TipTitleSize = 18, TipTextSize = 16, SectionSize = 22;
+    private const double PagesShare = 0.64;
 
     private void ShowWelcome()
     {
@@ -34,24 +35,40 @@ internal sealed partial class SetupScreen
     private FrameworkElement WelcomeMain()
     {
         var body = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(88, 16, 88, 16), MaxWidth = 1400 };
-        var mark = new BrandMark { Trimmed = true, Height = 64, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 22, 0) };
-        mark.SetResourceReference(BrandMark.ForegroundProperty, "LogoFg");
-        mark.SetResourceReference(BrandMark.AccentProperty, "LogoAccent");
-        DockPanel.SetDock(mark, Dock.Left);
-        var title = Label($"Welcome to {AppIdentity.Name}", 42, "Heading", FontWeights.SemiBold);
-        title.VerticalAlignment = VerticalAlignment.Center;
-        body.Children.Add(new DockPanel { LastChildFill = true, Children = { mark, title } });
+        body.Children.Add(Label($"Welcome to {AppIdentity.Name}", 42, "Heading", FontWeights.SemiBold));
         var lead = Label(AppIdentity.Pick(
             "Your screens, windows, fans and hardware.",
             "Overlays, stats and tools for iRacing.",
             "Paint your iRacing cars, flat or in 3D."), 19, "TextMuted");
-        lead.Margin = new Thickness(0, 10, 0, 24);
+        lead.Margin = new Thickness(0, 10, 0, AppIdentity.IsVelocita ? 14 : 24);
         body.Children.Add(lead);
 
         if (AppIdentity.IsGraphica)
         {
             body.Children.Add(Spaced(Heading("How painting works", SectionSize), 12));
             body.Children.Add(Columns(GraphicaSteps().Select((s, i) => StepCard(i + 1, s)), 2, 14));
+        }
+        else if (AppIdentity.IsVelocita)
+        {
+            var pages = new StackPanel();
+            pages.Children.Add(Spaced(Heading("Your pages", SectionSize), 10));
+            pages.Children.Add(Columns(WelcomePages().Select(p => PageCard(p.Page, p.Title, compact: true)), 2, 14));
+            var list = new IracingSetupList(_app, big: true);
+            var done = Label(list.Summary, 15, "TextMuted");
+            done.VerticalAlignment = VerticalAlignment.Bottom;
+            done.Margin = new Thickness(12, 0, 0, 3);
+            list.Changed += () => done.Text = list.Summary;
+            var setup = new StackPanel();
+            setup.Children.Add(Spaced(new StackPanel { Orientation = Orientation.Horizontal, Children = { Heading("Set up iRacing", SectionSize), done } }, 10));
+            setup.Children.Add(Card(list, "SurfaceAlt", 10));
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PagesShare, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1 - PagesShare, GridUnitType.Star) });
+            Grid.SetColumn(setup, 2);
+            row.Children.Add(pages);
+            row.Children.Add(setup);
+            body.Children.Add(row);
         }
         else
         {
@@ -60,9 +77,9 @@ internal sealed partial class SetupScreen
             body.Children.Add(Columns(pages.Select(p => PageCard(p.Page, p.Title)), pages.Count >= 5 ? 3 : 2, 14));
         }
 
-        var tips = new StackPanel { Margin = new Thickness(0, 24, 0, 0) };
-        tips.Children.Add(Spaced(Heading("Good to know", SectionSize), 12));
-        tips.Children.Add(Columns(WelcomeTips().Select(TipCard), 3, 14));
+        var tips = new StackPanel { Margin = new Thickness(0, AppIdentity.IsVelocita ? 16 : 24, 0, 0) };
+        tips.Children.Add(Spaced(Heading("Good to know", SectionSize), AppIdentity.IsVelocita ? 10 : 12));
+        tips.Children.Add(Columns(WelcomeTips().Select(t => TipCard(t, AppIdentity.IsVelocita ? 8 : 12)), 3, 14));
         body.Children.Add(tips);
 
         return new ScrollViewer
@@ -183,7 +200,7 @@ internal sealed partial class SetupScreen
         return card;
     }
 
-    private Border PageCard(WelcomePage page, string title)
+    private Border PageCard(WelcomePage page, string title, bool compact = false)
     {
         var arrow = new Icon { Data = Ui.Res<Geometry>("I.ArrowRight"), Width = 18, Height = 18, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
         DockPanel.SetDock(arrow, Dock.Right);
@@ -196,10 +213,10 @@ internal sealed partial class SetupScreen
         if (page.Text.Length > 0)
         {
             var line = Label(page.Text, CardTextSize, "TextMuted");
-            line.Margin = new Thickness(0, 8, 0, 0);
+            line.Margin = new Thickness(0, compact ? 6 : 8, 0, 0);
             text.Children.Add(line);
         }
-        var tile = Card(text, "SurfaceAlt");
+        var tile = Card(text, "SurfaceAlt", compact ? 9 : 15);
         tile.Focusable = true;
         tile.FocusVisualStyle = Ui.Res<Style>("FocusRing");
         tile.Cursor = Cursors.Hand;
@@ -252,7 +269,7 @@ internal sealed partial class SetupScreen
         return Card(new DockPanel { LastChildFill = true, Children = { well, words } }, "SurfaceAlt");
     }
 
-    private static Border TipCard(WelcomeTip tip)
+    private static Border TipCard(WelcomeTip tip, double vertical)
     {
         var title = Label(tip.Title, TipTitleSize, "Heading", FontWeights.SemiBold);
         title.TextAlignment = TextAlignment.Center;
@@ -260,6 +277,6 @@ internal sealed partial class SetupScreen
         text.TextAlignment = TextAlignment.Center;
         text.Margin = new Thickness(0, 5, 0, 0);
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { title, text } };
-        return Card(stack, "Panel", 12);
+        return Card(stack, "Panel", vertical);
     }
 }

@@ -131,6 +131,8 @@ public partial class MainWindow : Window, IModalHost
             if (!SetupOpen) LaunchLights.Play(Brand);
         };
         Activated += (_, _) => Motion.SetWindowActive(true);
+        Activated += (_, _) => IracingSetupDialog.Resume(this, _app);
+        _app.Watcher.Stopped += process => IracingSetupDialog.SimClosed(this, _app, process);
         Deactivated += (_, _) => Motion.SetWindowActive(false);
 
         Loaded += (_, _) =>
@@ -149,7 +151,8 @@ public partial class MainWindow : Window, IModalHost
     private async Task StartChecks()
     {
         if (await AppHomeDialog.Offer(this, _app)) return;
-        OldAppDialog.CheckLater(this, _app);
+        await OldAppDialog.CheckLater(this, _app);
+        IracingSetupDialog.CheckLater(this, _app);
     }
 
     private static (string Page, string? Anchor)? Moved(string? key) => key switch
@@ -560,6 +563,7 @@ public partial class MainWindow : Window, IModalHost
     }
 
     private double _themeScroll;
+    private object? _themeHistory;
     private bool _themeWiping;
     private string? _themeRebuildKey;
     private EventHandler? _themeRebuildFrame;
@@ -567,7 +571,11 @@ public partial class MainWindow : Window, IModalHost
     private void OnThemeApplying()
     {
         if (_current is not null)
-            _themeScroll = _pages.GetValueOrDefault(_current) is UserControl { Content: ScrollViewer sv } ? sv.VerticalOffset : 0;
+        {
+            var page = _pages.GetValueOrDefault(_current);
+            _themeScroll = page is UserControl { Content: ScrollViewer sv } ? sv.VerticalOffset : 0;
+            _themeHistory = (page as IPageHistory)?.HistoryState;
+        }
         DropPages(keepCurrent: false);
     }
 
@@ -619,6 +627,10 @@ public partial class MainWindow : Window, IModalHost
         _themeRebuild = true;
         try { Navigate(key); }
         finally { _themeRebuild = false; }
+        var history = _themeHistory;
+        _themeHistory = null;
+        if (history is not null && _pages.GetValueOrDefault(key) is IPageHistory rebuilt && !Equals(rebuilt.HistoryState, history))
+            rebuilt.RestoreHistory(history);
         double offset = _themeScroll;
         _themeScroll = 0;
         if (offset > 0 && _pages.GetValueOrDefault(key) is UserControl { Content: ScrollViewer fresh })
@@ -1411,6 +1423,8 @@ public partial class MainWindow : Window, IModalHost
     }
 
     internal bool SetupOpen => SetupLayer.Visibility == Visibility.Visible;
+
+    internal bool ModalOpen => _modal is not null;
 
     internal void ShowSetup(bool firstRun)
     {
