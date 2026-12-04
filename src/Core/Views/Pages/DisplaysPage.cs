@@ -144,10 +144,11 @@ internal sealed class DisplaysPage : UserControl, IPage, IScreenshotStates, ISho
         List<MonitorInfo> now;
         try { now = _app.Displays.GetMonitors(); }
         catch { return false; }
-        static string Shape(IEnumerable<MonitorInfo> monitors) => string.Join(";", monitors.OrderBy(m => m.Key, StringComparer.Ordinal)
-            .Select(m => $"{m.Key},{m.Active},{m.X},{m.Y},{m.Landscape.W},{m.Landscape.H},{m.Hz},{m.Rotation},{m.Primary}"));
         return Shape(now) != Shape(_monitors);
     }
+
+    private static string Shape(IEnumerable<MonitorInfo> monitors) => string.Join(";", monitors.OrderBy(m => m.Key, StringComparer.Ordinal)
+        .Select(m => $"{m.Key},{m.Active},{m.X},{m.Y},{m.Landscape.W},{m.Landscape.H},{m.Hz},{m.Rotation},{m.Primary}"));
 
     private void QueueProfiles()
     {
@@ -170,9 +171,14 @@ internal sealed class DisplaysPage : UserControl, IPage, IScreenshotStates, ISho
         else if (!_onCurrent && _selectedSetup is null)
             _onCurrent = true;
         BuildSetupList();
+        if (!_onCurrent && _setupDetail is { } shown && shown.Setup == _selectedSetup && Equals(_detailKey, DetailKey())) return;
         if (_onCurrent || _setupDetail is not { Dirty: true } || _setupDetail.Setup != _selectedSetup)
             ShowDetail(animate);
     }
+
+    private object? _detailKey;
+
+    private object? DetailKey() => _selectedSetup is { } setup ? (setup, setup == _app.DisplayProfiles.Active, _app.DisplayProfiles.Version, Shape(_monitors)) : null;
 
     private void BuildSetupList()
     {
@@ -242,6 +248,7 @@ internal sealed class DisplaysPage : UserControl, IPage, IScreenshotStates, ISho
             return;
         }
         _setupDetail = new DisplaySetupDetail(_app, _window, _selectedSetup, _selectedSetup == _app.DisplayProfiles.Active, () => HasPending, () => ShowDetail(animate: false), Pick);
+        _detailKey = DetailKey();
         Ui.Anchor(_setupDetail, SetupAnchor);
         _split.Show(_setupDetail, animate);
         _split.ListFooter.Content = _setupDetail.Changes;
@@ -541,7 +548,7 @@ internal sealed class DisplaysPage : UserControl, IPage, IScreenshotStates, ISho
             Select(hzBox, edit.Hz);
         }
         FillHz();
-        picture.Children.Add(Field("Refresh rate", hzBox, 150));
+        picture.Children.Add(Field("Refresh rate", hzBox, 162));
 
         resBox.SelectionChanged += (_, _) =>
         {

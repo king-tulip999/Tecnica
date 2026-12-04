@@ -73,6 +73,7 @@ public class Lamp : Border
             Motion.To(_lit, OpacityProperty, on ? 1 : 0, FillMs, ease: Motion.Smooth);
             if (on)
             {
+                Pop();
                 Settle(_tick, Shape.StrokeDashOffsetProperty, TickDash);
                 Motion.To(_tick, Shape.StrokeDashOffsetProperty, 0, DrawMs, ease: Motion.Smooth);
             }
@@ -80,6 +81,26 @@ public class Lamp : Border
         }
         Settle(_lit, OpacityProperty, on ? 1 : 0);
         Settle(_tick, Shape.StrokeDashOffsetProperty, on ? 0 : TickDash);
+    }
+
+    private const double PopMs = 300, PopFrom = 0.55;
+
+    private static readonly System.Windows.Media.Animation.IEasingFunction PopEase =
+        Motion.Frozen(new System.Windows.Media.Animation.BackEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut, Amplitude = 0.7 });
+
+    private void Pop()
+    {
+        if (!Motion.Flourish) return;
+        if (_lit.RenderTransform is not ScaleTransform { IsFrozen: false } scale)
+        {
+            scale = new ScaleTransform();
+            _lit.RenderTransformOrigin = new Point(0.5, 0.5);
+            _lit.RenderTransform = scale;
+        }
+        var grow = new System.Windows.Media.Animation.DoubleAnimation(PopFrom, 1, TimeSpan.FromMilliseconds(PopMs))
+            { EasingFunction = PopEase, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
     }
 
     private static void Settle(UIElement target, DependencyProperty property, double value)

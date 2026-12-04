@@ -689,6 +689,7 @@ internal sealed class FansPage : UserControl, IPage, IScreenshotStates, ICancelE
         Grid.SetColumn(name, 1);
         grid.Children.Add(name);
         var percent = new TextBlock { FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 2, 0) };
+        percent.SetResourceReference(TextBlock.ForegroundProperty, "Apricot");
         System.Windows.Documents.Typography.SetNumeralAlignment(percent, FontNumeralAlignment.Tabular);
         HoldWidth(percent, "100%");
         Grid.SetColumn(percent, 2);
@@ -744,8 +745,8 @@ internal sealed class FansPage : UserControl, IPage, IScreenshotStates, ICancelE
             return;
         }
         var detail = FanDetail(fan);
-        _fanDetail.Content = detail;
-        if (animate) Motion.FadeIn(detail);
+        if (animate) Dissolve.Swap(_fanDetail, detail);
+        else _fanDetail.Content = detail;
     }
 
     internal static int[] DefaultOrder(IReadOnlyList<string> names)
@@ -1638,7 +1639,7 @@ internal sealed class CalibrationDialog
     public async void Start()
     {
         _content.Children.Clear();
-        var rpm = new TextBlock { Text = "–", Style = Ui.Res<Style>("BigValue"), FontSize = 32.5 };
+        var rpm = new FigureText { Text = "–", Style = Ui.Res<Style>("BigValue"), FontSize = 32.5 };
         var rpmRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 11, 0, 0) };
         var spinner = _hw.IsPump
             ? FanSpinner.Pump(Ui.Res<Brush>("IconInk"), Ui.Res<Brush>("TextFaint"), 28)

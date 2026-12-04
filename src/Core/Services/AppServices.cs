@@ -239,12 +239,36 @@ internal sealed class AppServices : IDisposable
         Overlay.InvalidateColors();
     }
 
+    public void SetClassicLook(bool classic, bool notify = true)
+    {
+        if (Config.Ui.ClassicLook == classic) return;
+        Config.Ui.ClassicLook = classic;
+        Save();
+        if (notify && classic == SimRacing.Hud.HudPainter.TerminalLook)
+            Notify("Restart to finish", $"Restart {AppIdentity.Name} to switch to the {(classic ? "classic" : "terminal")} look.", NoticeKind.Info, important: true,
+                action: new NoticeAction("Restart", () => App.RelaunchAfterExit("")));
+    }
+
     internal void SwitchThemeUnsaved(AppTheme theme) => Theme.ThemeManager.Apply(theme);
+
+    public void UseOwnColors(ThemeColors colors)
+    {
+        var c = Config.Ui.OledCustom;
+        c.Colors = colors.Copy();
+        c.Name = Theme.CustomPalette.NameOf(c.Colors);
+        c.Enabled = !c.Colors.IsDefault;
+        ApplyOledCustom(c);
+    }
 
     public void UseOledColors(string? preset)
     {
         var c = Config.Ui.OledCustom;
         c.Use(preset);
+        ApplyOledCustom(c);
+    }
+
+    private void ApplyOledCustom(CustomThemeSettings c)
+    {
         Theme.Themes.SetOledCustom(c);
         if (Config.Ui.Theme != AppTheme.Custom) { SetTheme(AppTheme.Custom); return; }
         Save();

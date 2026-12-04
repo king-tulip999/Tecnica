@@ -1,4 +1,4 @@
-﻿namespace Core.Config;
+namespace Core.Config;
 
 public enum HudNightMode
 {
@@ -35,7 +35,7 @@ public sealed class RaceHudSettings
 {
     public bool ShowPage { get; set; } = true;
 
-    public const int CurrentVersion = 9;
+    public const int CurrentVersion = 10;
 
     public int Version { get; set; }
 
@@ -326,12 +326,15 @@ public sealed class RaceHudSettings
     public void Normalize(Func<List<HudLayout>> defaults)
     {
         Layouts ??= new();
-        if (Version < 1 && Layouts.Count == 0) Layouts.AddRange(defaults());
+        bool fresh = Version < 1 && Layouts.Count == 0;
+        if (fresh) Layouts.AddRange(defaults());
+        bool before10 = Version < 10;
         bool before2 = Version < 2, before3 = Version < 3, before4 = Version < 4, before5 = Version < 5, before6 = Version < 6, before7 = Version < 7, before8 = Version < 8;
         Version = CurrentVersion;
         Appearance ??= new();
         if (before4) { Appearance.Colors = HudAppearance.DefaultColors; Appearance.Custom = new(); }
         if (before5 && Appearance.Corner == 0) Appearance.Corner = HudAppearance.DefaultCorner;
+        if (before10 && !fresh) Appearance.KeepClassic();
         if (WebPort is < MinWebPort or > MaxWebPort) WebPort = DefaultWebPort;
         ClampVrShift();
         ClampVrPanel();
@@ -598,6 +601,23 @@ public sealed class HudWidgetConfig
 
     public Dictionary<string, string> Options { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    public List<HudWidgetConfig>? Parts { get; set; }
+
+    public bool Hidden { get; set; }
+
+    public string? ShowWhen { get; set; }
+
+    public string? RuleSource { get; set; }
+
+    public bool RuleAbove { get; set; }
+
+    public double RuleValue { get; set; } = 3;
+
+    public string? ResizeWith { get; set; }
+
+    public const int MaxParts = 24;
+    public const double MinPart = 0.02;
+
     public static string NewId(string kind) => $"{(string.IsNullOrEmpty(kind) ? "widget" : kind)}-{Guid.NewGuid().ToString("N")[..6]}";
 
     public void Clamp()
@@ -627,6 +647,27 @@ public sealed class HudWidgetConfig
         var options = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (k, v) in Options ?? new()) if (k is not null && v is not null) options[k] = v;
         Options = options;
+        if (Parts is not null)
+        {
+            Parts = Parts.Where(p => p is not null && !string.IsNullOrWhiteSpace(p.Kind) && !string.Equals(p.Kind, Kind, StringComparison.OrdinalIgnoreCase)).Take(MaxParts).ToList();
+            foreach (var part in Parts) part.ClampPart();
+        }
+    }
+
+    public void ClampPart()
+    {
+        Parts = null;
+        Hotkey = null;
+        if (string.IsNullOrWhiteSpace(Id)) Id = NewId(Kind);
+        W = double.IsFinite(W) ? Math.Clamp(W, MinPart, 1) : 0.5;
+        H = double.IsFinite(H) ? Math.Clamp(H, MinPart, 1) : 0.5;
+        X = double.IsFinite(X) ? Math.Clamp(X, 0, 1 - W) : 0;
+        Y = double.IsFinite(Y) ? Math.Clamp(Y, 0, 1 - H) : 0;
+        if (Background is { } bg) Background = Math.Clamp(bg, 0, 100);
+        Font = SimRacing.Hud.HudFonts.Known(Font);
+        var options = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in Options ?? new()) if (k is not null && v is not null) options[k] = v;
+        Options = options;
     }
 
     public HudWidgetConfig Copy()
@@ -635,6 +676,7 @@ public sealed class HudWidgetConfig
         copy.Hotkey = null;
         copy.Sessions = new List<string>(Sessions);
         copy.Options = new Dictionary<string, string>(Options, StringComparer.OrdinalIgnoreCase);
+        copy.Parts = Parts?.Select(p => p.Copy()).ToList();
         return copy;
     }
 
@@ -684,19 +726,21 @@ public sealed class HudLayoutRule
 
 public sealed class HudAppearance
 {
-    public const string DefaultColors = "Default", AppColors = "App", CustomColors = "Custom";
+    public const string DefaultColors = "Default", ClassicColors = "Classic", AppColors = "App", CustomColors = "Custom";
+
+    public ThemeColors? Classic { get; set; }
 
     public string Colors { get; set; } = DefaultColors;
 
     public ThemeColors Custom { get; set; } = new();
 
-    public int Background { get; set; } = 75;
+    public int Background { get; set; } = 100;
 
     public int FontScale { get; set; } = 100;
 
     public HudDensity Density { get; set; } = HudDensity.Compact;
 
-    public const int DefaultCorner = 8;
+    public const int DefaultCorner = 0;
 
     public int Corner { get; set; } = DefaultCorner;
 
@@ -710,15 +754,24 @@ public sealed class HudAppearance
     {
         null or "" => null,
         var c when string.Equals(c, DefaultColors, StringComparison.OrdinalIgnoreCase) => DefaultColors,
+        var c when string.Equals(c, ClassicColors, StringComparison.OrdinalIgnoreCase) => ClassicColors,
         var c when string.Equals(c, AppColors, StringComparison.OrdinalIgnoreCase) => AppColors,
         var c when string.Equals(c, CustomColors, StringComparison.OrdinalIgnoreCase) => CustomColors,
         var c => SimRacing.Hud.HudThemes.Known(c),
     };
 
+    public void KeepClassic()
+    {
+        string? was = KnownColors(Colors);
+        Classic = was == CustomColors ? Custom?.Copy() : SimRacing.Hud.HudThemes.Seeds(was)?.Copy();
+        Colors = ClassicColors;
+    }
+
     public void Clamp()
     {
         Colors = KnownColors(Colors) ?? DefaultColors;
         Custom = SimRacing.Hud.HudThemes.Cleaned(Custom);
+        Classic = Classic is null ? null : SimRacing.Hud.HudThemes.Cleaned(Classic);
         Font = SimRacing.Hud.HudFonts.Known(Font) ?? SimRacing.Hud.HudFonts.Saira;
         Background = Math.Clamp(Background, 0, 100);
         FontScale = 100;
@@ -747,6 +800,8 @@ public sealed class HudFuelSettings
     public double MaxStintMinutes { get; set; }
 
     public double PitLaneLossSeconds { get; set; } = 25;
+
+    public bool PitExitByLeague { get; set; } = true;
 
     public void Clamp()
     {

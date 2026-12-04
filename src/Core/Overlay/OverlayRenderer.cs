@@ -22,7 +22,7 @@ internal sealed record OverlayData(
 
 internal readonly record struct OverlayHit(string Group, OverlayMetric? Metric, RectangleF Rect);
 
-internal sealed class OverlayRenderer : IDisposable
+internal sealed partial class OverlayRenderer : IDisposable
 {
     public List<OverlayHit>? Hits { get; init; }
 
@@ -96,6 +96,7 @@ internal sealed class OverlayRenderer : IDisposable
         var colors = PaletteFor(layout);
         var groups = BuildGroups(layout, data);
         Hits?.Clear();
+        if (HudPainter.TerminalLook) return RenderTerminal(layout, data, groups, colors, scale, surface);
         const float across = Spacing, down = Spacing;
 
         float pad = 10 * scale, side = 16 * scale, rowGap = 3 * scale * down, cellGap = 12 * scale * across, labelGap = 8 * scale, groupGap = 16 * scale * across;
@@ -606,6 +607,7 @@ internal sealed class OverlayRenderer : IDisposable
         _labelFont?.Dispose(); _valueFont?.Dispose(); _unitFont?.Dispose();
         ClearBrushes();
         _baselinePen?.Dispose(); _graphPen?.Dispose(); _rulePen?.Dispose(); _backPath?.Dispose();
+        DisposeTerminal();
         _format.Dispose();
         _sharp.Dispose();
         _copySurface?.Dispose();

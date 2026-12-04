@@ -33,6 +33,7 @@ internal sealed class WindowProfilesPage : UserControl, IPage, IScreenshotStates
         _app = app;
         _window = window;
         Content = new ScrollViewer { Style = Ui.Res<Style>("PageScroll"), Content = Ui.PageFrame(_body), Focusable = false };
+        _body.MaxWidth = 1060;
         var header = new Grid { Margin = Ui.HeaderMargin };
         header.Children.Add(Ui.PageTitle("Window placement"));
         AutoApplySwitch();
@@ -452,7 +453,7 @@ internal sealed class WindowProfilesPage : UserControl, IPage, IScreenshotStates
         return more;
     }
 
-    private const double SizeColumn = 104, WhereColumn = 170, AppliesColumn = 130;
+    private const double SizeColumn = 118, WhereColumn = 170, AppliesColumn = 130;
 
     private FrameworkElement MemberTable(List<WindowProfile> members)
     {

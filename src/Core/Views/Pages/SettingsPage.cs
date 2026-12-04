@@ -105,6 +105,7 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         _window = window;
         _body = new StackPanel { Margin = new Thickness(23, 0, 23, 23) };
         _scroll = new ScrollViewer { Style = Ui.Res<Style>("PageScroll"), Content = Ui.PageFrame(_body), Focusable = false };
+        _body.MaxWidth = 960;
         Content = _scroll;
     }
 
@@ -469,6 +470,13 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         foreach (var entry in picks.Take(QuickThemes))
             wrap.Children.Add(ThemeTile(source, entry, entry.Id == applied.Id, pixels));
         look.Children.Add(wrap);
+        if (!AppIdentity.IsGraphica)
+        {
+            var style = Ui.Segmented(new[] { "Terminal", "Classic" }, U.ClassicLook ? 1 : 0, i => _app.SetClassicLook(i == 1), "app-look");
+            var lookRow = Ui.SettingRow("Look", "Classic: rounded panels and the corner glow, from before the terminal look.", style);
+            Ui.Anchor(lookRow, "settings.app-look");
+            look.Children.Add(lookRow);
+        }
 
         var motion = Section("Motion");
         string animationNote = SystemParameters.ClientAreaAnimation

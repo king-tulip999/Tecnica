@@ -10,7 +10,7 @@ namespace Core.Views;
 
 internal sealed class ListDetail
 {
-    public const double ListWidth = 250;
+    public const double ListWidth = 266;
 
     public Tile Card { get; }
 
@@ -41,8 +41,8 @@ internal sealed class ListDetail
 
     public void Show(FrameworkElement? content, bool animate)
     {
-        Detail.Content = content;
-        if (animate && content is not null) Motion.FadeIn(content);
+        if (animate) Dissolve.Swap(Detail, content);
+        else Detail.Content = content;
     }
 
     public static ReorderGrid Reorder() => new() { MaxColumns = 1, MinCellWidth = 200, Gap = 0 };
@@ -200,7 +200,7 @@ internal sealed class ListDetail
             Grid.SetRow(name, i);
             grid.Children.Add(name);
             var shown = new TextBlock { Text = value, FontSize = 12.5, TextWrapping = TextWrapping.WrapWithOverflow, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 0, 6) };
-            shown.SetResourceReference(TextBlock.ForegroundProperty, changed ? "Heading" : "TextFaint");
+            shown.SetResourceReference(TextBlock.ForegroundProperty, changed ? "Apricot" : "TextFaint");
             if (changed) shown.FontWeight = FontWeights.SemiBold;
             TextCase.Verbatim(shown);
             Grid.SetRow(shown, i);

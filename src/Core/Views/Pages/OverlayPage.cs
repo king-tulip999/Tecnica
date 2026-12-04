@@ -21,7 +21,7 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
     private readonly DockPanel _left = new() { LastChildFill = true }, _right = new() { LastChildFill = true };
     private readonly StackPanel _wide = new();
     private StackPanel _position = new();
-    private readonly Image _preview = new() { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, SnapsToDevicePixels = true, ToolTip = "Drag a value or a group name to change the order" };
+    private readonly Image _preview = new LiveImage { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, SnapsToDevicePixels = true, ToolTip = "Drag a value or a group name to change the order" };
     private readonly Canvas _scene = new() { ClipToBounds = true };
     private (double W, double H) _overlaySize;
     private (string Group, OverlayMetric? Metric)? _drag;
@@ -39,7 +39,17 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
     private bool _growNext;
     private System.Windows.Media.Imaging.WriteableBitmap? _previewBits;
     private double _previewDpi;
-    private readonly Image _closeUp = new() { Stretch = Stretch.None, HorizontalAlignment = HorizontalAlignment.Left, SnapsToDevicePixels = true };
+    private DibSurface? _previewSurface;
+    private LivePixels? _previewPush;
+
+    private bool PushPreview()
+    {
+        if (_previewBits is not { } bits || _previewSurface is not { Bits: var data } surface || data == IntPtr.Zero) return true;
+        var (w, h) = (surface.Size.Width, surface.Size.Height);
+        if (bits.PixelWidth != w || bits.PixelHeight != h) return true;
+        return LivePixels.TryWrite(bits, new Int32Rect(0, 0, w, h), data, w * 4 * h, w * 4);
+    }
+    private readonly Image _closeUp = new LiveImage { Stretch = Stretch.None, HorizontalAlignment = HorizontalAlignment.Left, SnapsToDevicePixels = true };
     private readonly Border _closeUpBox = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
 
     private OverlaySettings O => _app.Config.Overlay;
@@ -86,6 +96,7 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
     public void OnHidden()
     {
         _refresh.Stop();
+        _previewPush?.Cancel();
         _motion.Stop();
         _app.OverlayChanged -= OnOverlayChanged;
         _app.Displays.Changed -= OnDisplaysChanged;
@@ -189,7 +200,7 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
 
     private void BuildTitle()
     {
-        var header = new Grid { Margin = Ui.HeaderMargin };
+        var header = new Grid { Margin = new Thickness(Ui.HeaderIndent, 6, 0, Ui.HeaderGap) };
         header.ColumnDefinitions.Add(new ColumnDefinition());
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var titles = new StackPanel();
@@ -197,25 +208,25 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
         header.Children.Add(titles);
         Detached(_visible);
         _visible.Content = null;
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        _layoutBar.Margin = new Thickness(0, 0, 26, 0);
-        tools.Children.Add(_layoutBar);
-        _visibleRow = Ui.PageSwitch("Show the overlay", _visible, ShowHelp);
-        tools.Children.Add(_visibleRow);
-        Grid.SetColumn(tools, 1);
-        header.Children.Add(tools);
+        _layoutBar.HorizontalAlignment = HorizontalAlignment.Left;
+        _toolsCard = Card(_layoutBar);
+        DockPanel.SetDock(_toolsCard, Dock.Top);
         _body.Children.Add(header);
         _offBanner = Ui.OffBanner("The overlay is off", "Nothing shows over your games until it's turned on.",
             "Show the overlay", () => _app.SetOverlayVisible(true));
         _body.Children.Add(_offBanner);
+        var on = Ui.Notice("Sage", "I.Check", "The overlay is on", "It shows over borderless and windowed games, not exclusive fullscreen.", ("Hide the overlay", () => _app.SetOverlayVisible(false)));
+        on.Margin = new Thickness(0, 0, 0, Ui.PanelSpacing);
+        on.SetResourceReference(Border.BorderBrushProperty, "Sage");
+        on.BorderThickness = Hairline.Edges();
+        _visibleRow = on;
+        _body.Children.Add(on);
         RefreshStatus();
     }
 
-    private FrameworkElement? _offBanner, _visibleRow;
+    private FrameworkElement? _offBanner, _visibleRow, _toolsCard;
 
     private readonly StackPanel _layoutBar = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-
-    private const string ShowHelp = "Shows over borderless and windowed games, not exclusive fullscreen. Nothing is injected into the game, so it's safe with anti-cheat. On some setups a window on top of the game can stop Windows using its lowest-latency presentation mode; hide the overlay with the keybind for races if you notice it.";
 
     private OverlayLayout? _built;
 
@@ -225,6 +236,7 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
         _left.Children.Clear();
         _right.Children.Clear();
         _wide.Children.Clear();
+        if (_toolsCard is not null) _right.Children.Add(_toolsCard);
         BuildLayouts();
         BuildPreview();
         BuildPosition();
@@ -380,7 +392,7 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
         }
         else
         {
-            bool across = L.Style == OverlayStyle.Compact;
+            bool across = L.Style == OverlayStyle.Compact && !SimRacing.Hud.HudPainter.TerminalLook;
             var groups = hits.GroupBy(h => h.Group)
                 .Select(g => (Group: g.Key, Start: g.Min(h => across ? h.Rect.Left : h.Rect.Top), End: g.Max(h => across ? h.Rect.Right : h.Rect.Bottom))).ToList();
             int from = groups.FindIndex(g => g.Group == held.Group);
@@ -1126,7 +1138,8 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
                 _previewBits = new System.Windows.Media.Imaging.WriteableBitmap(w, h, 96 * dpi, 96 * dpi, PixelFormats.Pbgra32, null);
                 _previewDpi = dpi;
             }
-            _previewBits.WritePixels(new Int32Rect(0, 0, w, h), surface.Bits, w * 4 * h, w * 4);
+            _previewSurface = surface;
+            (_previewPush ??= new LivePixels(PushPreview)).Push();
             if (!ReferenceEquals(_preview.Source, _previewBits)) _preview.Source = _previewBits;
             bool closeUp = L.Style == OverlayStyle.Compact;
             var closeUpSource = closeUp ? _previewBits : null;

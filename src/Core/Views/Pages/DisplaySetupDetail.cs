@@ -228,7 +228,7 @@ internal sealed class DisplaySetupDetail : StackPanel
 
 internal sealed class DisplayProfileEditor
 {
-    private const double LeftLabel = 100, RightLabel = 128;
+    private const double LeftLabel = 112, RightLabel = 128;
     private readonly AppServices _app;
     private readonly DisplayProfile _profile;
     private readonly Dictionary<string, TextBox> _wallpapers = new(StringComparer.OrdinalIgnoreCase);
@@ -261,8 +261,10 @@ internal sealed class DisplayProfileEditor
         stack.Children.Add(ListDetail.Section("Monitors", first: true));
         string[] layoutOptions = { profile.Layout is null ? "" : "Keep saved layout", pendingEdits ? "" : "Use current layout", "Don't change displays" };
         var options = layoutOptions.Select((t, i) => (t, i)).Where(x => x.t.Length > 0).ToList();
-        var layout = Ui.Segmented(options.Select(o => o.t).ToList(), Math.Max(0, options.FindIndex(o => o.i == _layoutChoice)),
-            i => _layoutChoice = options[i].i, "layout");
+        int picked = options.Any(o => o.i == _layoutChoice) ? _layoutChoice : options[0].i;
+        var layout = Ui.Combo(options.Select(o => new Choice(o.i.ToString(System.Globalization.CultureInfo.InvariantCulture), o.t)), picked.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            c => _layoutChoice = int.Parse(c.Id!, System.Globalization.CultureInfo.InvariantCulture));
+        layout.HorizontalAlignment = HorizontalAlignment.Left;
         layout.ToolTip = "Which monitors are on, their arrangement, resolution, refresh rate, orientation and the main display";
         stack.Children.Add(Ui.FieldRow("Layout", layout, LeftLabel));
         stack.Children.Add(Ui.FieldRow("HDR", Ui.Segmented(new[] { "Leave as is", "On", "Off" }, (int)_hdr, i => _hdr = (HdrMode)i, "hdr",

@@ -203,10 +203,11 @@ internal sealed class FovSection : StackPanel
         if (numbersMoved) Recalculate();
     }
 
-    private readonly StackPanel _tools = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-    private readonly ComboBox _presets = new() { ToolTip = "Popular setups", Width = 160 };
+    private readonly StackPanel _tools = new() { Margin = new Thickness(0, 0, 0, 12) };
+    private readonly StackPanel _toolRow = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly ComboBox _presets = new() { ToolTip = "Popular setups" };
 
-    public FrameworkElement TitleTools => _tools;
+    public FrameworkElement TitleTools { get; } = new Border();
 
     private void BuildTools()
     {
@@ -223,15 +224,15 @@ internal sealed class FovSection : StackPanel
         _tools.Children.Add(_presets);
         var units = Ui.Segmented(new[] { Units.Cm, Units.In }, Imperial ? 1 : 0, i => { S.Imperial = i == 1; _app.Save(); BuildInputs(); Recalculate(); }, "Units", new[] { "Centimeters", "Inches" });
         units.ToolTip = "Units for distances and sizes";
-        units.Margin = new Thickness(Ui.GroupGap, 0, 0, 0);
-        _tools.Children.Add(units);
+        _tools.Children.Add(_toolRow);
+        _toolRow.Children.Add(units);
         _undoButton = Ui.IconButton("I.Undo", "Undo last change", Undo);
         _undoButton.IsEnabled = false;
         _undoButton.Margin = new Thickness(Ui.GroupGap, 0, 0, 0);
-        _tools.Children.Add(_undoButton);
+        _toolRow.Children.Add(_undoButton);
         var reset = Ui.IconButton("I.Refresh", "Reset to defaults", () => Change(() => S.Current = new FovSetup(), rebuild: true));
         reset.Margin = new Thickness(5, 0, 0, 0);
-        _tools.Children.Add(reset);
+        _toolRow.Children.Add(reset);
     }
 
     private void Change(Action mutate, bool rebuild = false)
@@ -272,6 +273,7 @@ internal sealed class FovSection : StackPanel
     private void BuildInputs()
     {
         _inputs.Children.Clear();
+        _inputs.Children.Add(_tools);
         _inputs.Children.Add(Row("Screens", Ui.Segmented(new[] { "Single", "Triple" }, C.Triple ? 1 : 0, i => { Change(() => C.Triple = i == 1); ShowTriple(animate: true); }, "Layout",
             new[] { "One screen in front of you", "A center screen plus two side screens angled in" }),
             "Triple: a center screen straight ahead and two side screens angled in towards you."));
@@ -784,7 +786,7 @@ internal sealed class FovSection : StackPanel
             var shown = new TextBlock { Text = value, FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(shown, Dock.Right);
             cell.Children.Add(shown);
-            cell.Children.Add(TextFit.TipWhenTrimmed(new TextBlock { Text = label, Style = Ui.Res<Style>("Caption"), TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center }));
+            cell.Children.Add(new Viewbox { Child = new TextBlock { Text = label, Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.NoWrap }, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center });
             grid.Children.Add(cell);
         }
         if (r.Triple)
@@ -984,10 +986,11 @@ internal sealed class FovSection : StackPanel
             _figures[title + icon] = figure;
         }
         (figure.Tile.Parent as Panel)?.Children.Remove(figure.Tile);
-        figure.Value.SetResourceReference(TextBlock.ForegroundProperty, warn ? "WarnDeep" : "Text");
+        figure.Value.SetResourceReference(TextBlock.ForegroundProperty, warn ? "WarnDeep" : "Mint");
         TextCase.Set(figure.Value, value);
-        var noteText = TextFit.TipWhenTrimmed(new TextBlock { Text = note, Style = Ui.Res<Style>("Caption"), TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap });
-        figure.Note.Child = warn ? Ui.IconText("I.Alert", noteText, "WarnDeep") : noteText;
+        var noteText = new TextBlock { Text = note, Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.NoWrap };
+        FrameworkElement noteLine = warn ? Ui.IconText("I.Alert", noteText, "WarnDeep") : noteText;
+        figure.Note.Child = new Viewbox { Child = noteLine, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left };
         figure.Tile.ToolTip = tip;
         if (warn) figure.Tile.BorderBrush = Ui.Res<Brush>("Warn");
         else figure.Tile.ClearValue(Border.BorderBrushProperty);

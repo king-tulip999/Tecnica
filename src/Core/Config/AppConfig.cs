@@ -113,6 +113,7 @@ public readonly struct AppTheme : IEquatable<AppTheme>
 
     public static readonly AppTheme Custom = new("CustomTheme");
     public static readonly AppTheme Teams = new("Teams");
+    public static readonly AppTheme Classic = new("Classic");
     public static readonly AppTheme Tecnica = new("Tecnica");
     public static readonly AppTheme Velocita = new("Velocita");
 
@@ -213,7 +214,24 @@ public sealed class UiSettings
 
     public bool HomeOfferOff { get; set; }
 
+    public List<string> SpotlightsSeen { get; set; } = new();
+
     public AppTheme Theme { get; set; } = AppTheme.Glow;
+
+    public bool ClassicLook { get; set; }
+
+    public int LookVersion { get; set; }
+
+    public static void KeepClassicLook(UiSettings ui)
+    {
+        if (ui.LookVersion < 1 && !ui.SetupPending) ui.ClassicLook = true;
+        if (ui.Theme == AppTheme.Classic)
+        {
+            ui.Theme = AppTheme.Glow;
+            ui.ClassicLook = true;
+        }
+        ui.LookVersion = 1;
+    }
 
     public CustomThemeSettings OledCustom { get; set; } = new();
 

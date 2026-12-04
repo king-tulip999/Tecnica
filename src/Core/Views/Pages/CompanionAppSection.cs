@@ -55,11 +55,11 @@ internal sealed class CompanionAppSection : Tile
     {
         var box = Ui.Switch(on, changed);
         var line = new Grid();
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(180) });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
         line.ColumnDefinitions.Add(new ColumnDefinition());
         var name = TextFit.TipWhenTrimmed(new TextBlock { Text = title, Style = Ui.Res<Style>("Body"), FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
         line.Children.Add(name);
-        var note = TextFit.TipWhenTrimmed(new TextBlock { Text = description, Style = Ui.Res<Style>("Caption"), TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center });
+        var note = new TextBlock { Text = description, Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(note, 1);
         line.Children.Add(note);
         ToggleCards.Row(box, line, null);
@@ -173,10 +173,10 @@ internal sealed class CompanionAppSection : Tile
         _stack.Children.Add(ticks);
         string full = "the " + spec.Name + " ";
         string program = spec.Program.StartsWith(full, StringComparison.Ordinal) ? "the " + spec.Program[full.Length..] : spec.Program;
-        _stack.Children.Add(TextFit.TipWhenTrimmed(new TextBlock
+        _stack.Children.Add(new TextBlock
         {
             Text = $"Velocita only starts {program}, never changes it. It keeps running after Velocita quits.",
-            Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 6, 0, 0),
-        }));
+            Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
+        });
     }
 }

@@ -79,8 +79,8 @@ internal sealed class LapStrip : FrameworkElement
         _scale = scale;
         _lo = laps.Count > 0 ? laps.Min(l => l.Time) : 0;
         _hi = laps.Count > 0 ? ScaleHigh(laps.Select(l => l.Time).ToList()) : 1;
-        SetResourceReference(BarProperty, place);
-        SetResourceReference(BestProperty, "Heading");
+        SetResourceReference(BarProperty, "Sage");
+        SetResourceReference(BestProperty, "Plum");
         SetResourceReference(DirtyProperty, "Danger");
         SetResourceReference(BaseProperty, "Line");
         SetResourceReference(LabelProperty, "TextMuted");
@@ -252,13 +252,14 @@ internal static class RaceParts
 
     public static bool Raced(SessionSummary s) => s.Type == "Race" && s.Finished && s.FinishPos is > 0;
 
-    public static TextBlock Big(string text, double size, string brush, bool heavy = true)
+    public static TextBlock Big(string text, double size, string brush, bool heavy = true) => Dress(new TextBlock(), text, size, brush, heavy);
+
+    private static TextBlock Dress(TextBlock t, string text, double size, string brush, bool heavy)
     {
-        var t = new TextBlock
-        {
-            Text = text, FontSize = size,
-            FontWeight = heavy ? FontWeights.ExtraBold : FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center,
-        };
+        t.Text = text;
+        t.FontSize = size;
+        t.FontWeight = heavy ? FontWeights.ExtraBold : FontWeights.Bold;
+        t.VerticalAlignment = VerticalAlignment.Center;
         t.SetResourceReference(TextBlock.FontFamilyProperty, "RaceFont");
         t.SetResourceReference(TextBlock.ForegroundProperty, brush);
         TextCase.Verbatim(t);
@@ -267,14 +268,14 @@ internal static class RaceParts
 
     public static TextBlock BigFigure(string text, double size, string brush)
     {
-        var t = Big(text, size, brush);
+        var t = Dress(new FigureText(), text, size, brush, true);
         FigureLines(t, size);
         return t;
     }
 
     public static TextBlock LiveFigure(string text, double size, string brush, bool heavy = true)
     {
-        var t = Big(text, size, brush, heavy);
+        var t = Dress(new FigureText(), text, size, brush, heavy);
         FigureLines(t, size);
         System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular);
         return t;

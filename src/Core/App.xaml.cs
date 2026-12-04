@@ -43,6 +43,7 @@ public partial class App : Application
             FanService.Run(this);
             return;
         }
+        SimRacing.Hud.HudPainter.TerminalLook = !AppIdentity.IsGraphica;
         bool ranTool = false;
         RunTool(e.Args, ref ranTool);
         if (ranTool) return;
@@ -53,10 +54,14 @@ public partial class App : Application
         Controls.ClickGuard.Install();
         Views.MenuFollow.Install();
         Views.Motion.InstallPress();
+        Views.Flair.InstallButtons();
+        Views.SliderGrab.Install();
+        Views.CardPress.Install();
         Views.Ui.InstallDropDownWheel();
         Controls.SliderFace.InstallDragAnywhere();
         Theme.TipPlacement.Install();
         Views.TextBalance.Install();
+        Views.TerminalFx.Install();
 
         string? screenshotDir = null, perfFile = null, monkeyDir = null, controlsDir = null;
         bool demo = false;
@@ -139,12 +144,19 @@ public partial class App : Application
             config.Ui.Theme = asked;
             config.Ui.Animations = false;
         }
+        if (config.Ui.Theme == AppTheme.Classic)
+        {
+            config.Ui.Theme = AppTheme.Glow;
+            config.Ui.ClassicLook = true;
+        }
         PerfProbe.Mark("config");
         if (!(config.Ui.StartMinimized && withTray && !afterUpdate)) TopographyBackdrop.Preload(config.Ui.Window);
         Grr.GrrResources.Install();
         Theme.Themes.Register(Grr.GrrTheme.Spec);
+        bool classic = config.Ui.ClassicLook && !AppIdentity.IsGraphica;
         if (AppIdentity.IsTecnica || !Theme.Themes.Exists(config.Ui.Theme))
             config.Ui.Theme = AppTheme.Glow;
+        SimRacing.Hud.HudPainter.TerminalLook = !AppIdentity.IsGraphica && !classic;
         Theme.Themes.SetOledCustom(config.Ui.OledCustom);
         Theme.Themes.SetAccent(config.Ui.Accent);
         foreach (var themeSet in Theme.ThemeSets.All)
@@ -171,6 +183,8 @@ public partial class App : Application
             _trayWired = true;
         }
 
+        if (SimRacing.Hud.HudPainter.TerminalLook) Core.Services.TerminalLook.Attach(window);
+        else if (!AppIdentity.IsGraphica) Core.Services.TerminalLook.FontOnly();
         bool testRun = false;
         StartTestRun(window, e.Args, ref testRun);
         if (testRun) return;

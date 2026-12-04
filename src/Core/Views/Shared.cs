@@ -325,7 +325,7 @@ internal static class Ui
 
     public static TextBlock PanelSection(string title)
     {
-        return new TextBlock { Text = title, Style = Res<Style>("Eyebrow"), Margin = new Thickness(0, 19, 0, 6) };
+        return TerminalFx.Prompted(new TextBlock { Text = title, Style = Res<Style>("Eyebrow"), Margin = new Thickness(0, 19, 0, 6) });
     }
 
     public const double FieldWidth = 356;
@@ -441,7 +441,7 @@ internal static class Ui
             outer.Children.Add(error);
         }
         outer.Children.Add(new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, DialogScrollGutter, 0) });
-        return new Tile
+        var card = new Tile
         {
             Style = Res<Style>("LiftedCard"),
             Width = width,
@@ -449,6 +449,8 @@ internal static class Ui
             Padding = new Thickness(DialogPadding.Left, DialogPadding.Top, DialogPadding.Right - DialogScrollGutter, DialogPadding.Bottom),
             Child = outer,
         };
+        if (error is not null) Flair.WatchError(card, error);
+        return card;
     }
 
     public static StackPanel DialogButtons(IModalHost window, string saveText, Func<bool> save)
@@ -484,7 +486,7 @@ internal static class Ui
     public static void FitWordmark(WordmarkText mark, double height, double gap = 0)
     {
         mark.InkHeight = height;
-        mark.SetResourceReference(WordmarkText.ForegroundProperty, "Heading");
+        mark.SetResourceReference(WordmarkText.ForegroundProperty, "Accent");
         mark.VerticalAlignment = VerticalAlignment.Top;
         mark.Margin = new Thickness(gap, 0, 0, 0);
     }
@@ -570,7 +572,7 @@ internal static class Ui
 
     public static EchoTitle TitleText(string text = "")
     {
-        var title = new EchoTitle { Text = text };
+        var title = new EchoTitle { Text = text, Visibility = Visibility.Collapsed };
         title.SetResourceReference(EchoTitle.FamilyProperty, "RaceFont");
         title.SetResourceReference(EchoTitle.StrokeProperty, "AccentText");
         return title;
@@ -759,10 +761,9 @@ internal static class Ui
     public static StackPanel EmptyState(string glyph, string title, string text, Button? action = null)
     {
         var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 19, 0, 19) };
-        var icon = new NavIcon { Glyph = glyph, IsActive = true, Width = 39, Height = 39, HorizontalAlignment = HorizontalAlignment.Center };
-        icon.SetResourceReference(NavIcon.ForegroundProperty, "Accent");
-        stack.Children.Add(icon);
-        stack.Children.Add(new TextBlock { Text = title, Style = Res<Style>("H2"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 11, 0, 3) });
+        var box = TerminalFx.AsciiBox(title);
+        box.Margin = new Thickness(0, 0, 0, 6);
+        stack.Children.Add(box);
         stack.Children.Add(new TextBlock { Text = text, Style = Res<Style>("Muted"), TextAlignment = TextAlignment.Center, MaxWidth = 389, TextWrapping = TextWrapping.Wrap });
         if (action is not null)
         {
@@ -832,9 +833,9 @@ internal static class Ui
             var rb = new RadioButton { Content = options[i], Style = Res<Style>("PageTab"), GroupName = name, IsChecked = i == selected };
             if (compact)
             {
-                rb.Padding = new Thickness(9, 0, 9, 0);
-                rb.Height = 28;
-                rb.FontSize = 14;
+                rb.Padding = new Thickness(5, 0, 5, 0);
+                rb.Height = 26;
+                rb.FontSize = 13;
             }
             AutomationProperties.SetName(rb, options[i] + " tab");
             rb.Checked += (_, _) => onChange(index);
@@ -847,15 +848,12 @@ internal static class Ui
 
     public static Tile TabBar(Border tabs, FrameworkElement row)
     {
-        tabs.BorderThickness = new Thickness(0);
-        tabs.VerticalAlignment = VerticalAlignment.Bottom;
+        tabs.VerticalAlignment = VerticalAlignment.Center;
+        tabs.Margin = new Thickness(0, 4, 0, 4);
         if (tabs.Child is Panel panel)
             foreach (var tab in panel.Children.OfType<RadioButton>())
-            {
-                tab.Height = TabBarHeight;
-                tab.Margin = new Thickness(0);
-            }
-        return new Tile { Style = Res<Style>("Card"), Margin = new Thickness(0, 0, 0, PanelSpacing), Padding = new Thickness(16, 0, 16, 0), Child = row };
+                tab.Height = TabBarHeight - 16;
+        return new Tile { Margin = new Thickness(0, 0, 0, PanelSpacing), Child = row };
     }
 
     public static void SetSegment(FrameworkElement segmented, int index)
@@ -870,7 +868,14 @@ internal static class Ui
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 13, 0) };
-        titles.Children.Add(Text(title, "H2"));
+        var heading = Text("", "H2");
+        heading.Inlines.Clear();
+        var slash = new System.Windows.Documents.Run("// ");
+        slash.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "TextFaint");
+        heading.Inlines.Add(slash);
+        heading.Inlines.Add(new System.Windows.Documents.Run(title));
+        TerminalFx.SetTypes(heading, true);
+        titles.Children.Add(heading);
         if (caption is not null)
             titles.Children.Add(new TextBlock { Text = caption, Style = Res<Style>("Caption"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
         grid.Children.Add(titles);
@@ -1036,7 +1041,7 @@ internal static class Ui
 
     public static TextBlock SubHeader(string text, bool first = false)
     {
-        return new TextBlock { Text = text, Style = Res<Style>("Eyebrow"), Margin = new Thickness(0, first ? 3 : 13, 0, 2) };
+        return TerminalFx.Prompted(new TextBlock { Text = text, Style = Res<Style>("Eyebrow"), Margin = new Thickness(0, first ? 3 : 13, 0, 2) });
     }
 
     public static System.Windows.Shapes.Ellipse ChangedDot()

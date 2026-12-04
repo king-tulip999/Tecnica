@@ -37,7 +37,7 @@ internal static class SettingsIndex
     public static IReadOnlyList<SearchEntry> All => _forApp ??= Entries.Where(e => e.Anchor is null || Fits(e.Anchor)).ToArray();
 
     private static bool Fits(string anchor) =>
-        (AppIdentity.IsVelocita || !VelocitaOnly.Contains(anchor)) && (AppIdentity.IsTecnica || !TecnicaOnly.Contains(anchor)) && (AppIdentity.IsGraphica || !GraphicaOnly.Contains(anchor));
+        (AppIdentity.IsVelocita || !VelocitaOnly.Contains(anchor)) && (AppIdentity.IsTecnica || !TecnicaOnly.Contains(anchor)) && (AppIdentity.IsGraphica || !GraphicaOnly.Contains(anchor)) && !(AppIdentity.IsGraphica && anchor == "settings.app-look");
 
     private static SearchEntry[]? _forApp;
 
@@ -117,6 +117,7 @@ internal static class SettingsIndex
         new("Open on", $"The page {AppIdentity.Name} opens on when it starts.", "Settings", "settings", "settings.startpage", "start page startup page default page home first page open last page used"),
         new("Keep on top", "Keep the window above other windows.", "Settings", "settings", "settings.ontop", "always on top pin topmost float"),
         new("Ask before quitting", "Offer to undo the session's design changes when quitting.", "Settings", "settings", "settings.quitask", "quit close prompt ask keep changes undo session autosave"),
+        new("Look", "Terminal or Classic (rounded panels and the corner glow, from before the terminal look).", "Settings", "settings", "settings.app-look", "look classic terminal old previous rounded glow style"),
         new("Theme", $"{AppIdentity.Name} (the glow theme, with its accent), Custom, color sets (Pastel, Neon, Night, High contrast…), Teams (F1, WEC, IMSA, GT World Challenge, NLS, IndyCar, NASCAR, rally, classics) and GRR; animations.", "Settings", "settings", "settings.theme", "glow tecnica velocita soft 2048 vanilla custom oled pastel dark mode black color animation appearance grr teams team f1 formula wec imsa nascar indycar rally gt world challenge nls nurburgring livery conditions night wet fog dawn floodlights high contrast colorblind accessible accent colour highlight pink violet purple blue cyan teal mint lime palette search"),
         new("Hardware access", "Admin rights and sensor driver status.", "Settings", "settings", "settings.access", "admin driver"),
         new("GRR League page", "Show or hide the GRR League page in the title bar.", "Settings", "settings", "settings.grr", "grr league page show hide standings schedule results"),

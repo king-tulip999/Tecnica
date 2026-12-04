@@ -12,7 +12,7 @@ namespace Core.Views.Pages;
 
 internal sealed class WindowProfileEditor
 {
-    private const double LeftLabel = 100, RightLabel = 118;
+    private const double LeftLabel = 116, RightLabel = 118;
     private readonly AppServices _app;
     private readonly WindowProfile _profile;
     private readonly TextBox _name = new() { MaxLength = Ui.NameLength, Tag = "e.g. RaceRoom on triples" };

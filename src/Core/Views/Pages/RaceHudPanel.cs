@@ -1,0 +1,658 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Core.Config;
+using Core.Controls;
+using Core.SimRacing.Hud;
+using Core.SimRacing.Hud.Editors;
+using Core.SimRacing.Race;
+using Core.Theme;
+using Core.Views.HudSettings;
+
+namespace Core.Views.Pages;
+
+internal sealed partial class RaceHudWidgets
+{
+    private const double WellPad = 8, WellMinHeight = 160, PreviewShare = 1.2, SettingsMin = 470, StackBelowWidth = 820;
+
+    internal readonly record struct PanelTarget(string? SettingId, string? Key, string? Id, string? Tab = null);
+
+    private sealed record EditorGroup(string Title, Func<List<FrameworkElement>> Rows, IReadOnlyList<string> Settings);
+
+    private sealed record EditorTab(string Title, IReadOnlyList<EditorGroup> Groups);
+
+    private Grid? _well;
+    private Border? _previewSource;
+    private Button? _previewPause;
+    private static bool _previewActualSize, _previewPaused;
+    private Grid? _previewHost;
+    private ScrollViewer? _pageScroll;
+    private readonly TranslateTransform _previewFollow = new();
+    private double _laidWidth, _laidHeight;
+    private string? _tab;
+    private StackPanel? _tabBody;
+    private Border? _settings;
+    private Border? _tabStrip;
+    private List<EditorTab> _tabs = new();
+    private (string? Setting, (string Key, string Id)? Item) _pin;
+    private readonly List<(FrameworkElement Head, List<FrameworkElement> Rows)> _groupHeads = new();
+
+    private FrameworkElement Editor(HudWidgetConfig w, HudWidgetDef def)
+    {
+        var preview = PreviewCard(w, def);
+        var settings = SettingsColumn(w, def);
+        var grid = new Grid();
+        var settingsColumn = new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = SettingsMin };
+        var gapColumn = new ColumnDefinition { Width = new GridLength(Ui.PanelSpacing) };
+        var previewColumn = new ColumnDefinition { Width = new GridLength(PreviewShare, GridUnitType.Star) };
+        grid.ColumnDefinitions.Add(settingsColumn);
+        grid.ColumnDefinitions.Add(gapColumn);
+        grid.ColumnDefinitions.Add(previewColumn);
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetColumn(preview, 2);
+        grid.Children.Add(settings);
+        grid.Children.Add(preview);
+        bool stacked = false;
+        grid.SizeChanged += (_, e) =>
+        {
+            bool stack = e.NewSize.Width < StackBelowWidth;
+            if (stack == stacked) return;
+            stacked = stack;
+            settingsColumn.MinWidth = stack ? 0 : SettingsMin;
+            gapColumn.Width = new GridLength(stack ? 0 : Ui.PanelSpacing);
+            previewColumn.Width = stack ? new GridLength(0) : new GridLength(PreviewShare, GridUnitType.Star);
+            Grid.SetColumn(preview, stack ? 0 : 2);
+            Grid.SetRow(preview, stack ? 0 : 0);
+            Grid.SetRow(settings, stack ? 1 : 0);
+            settings.Margin = new Thickness(0, stack ? Ui.PanelSpacing : 0, 0, 0);
+        };
+        return grid;
+    }
+
+    private FrameworkElement PreviewCard(HudWidgetConfig w, HudWidgetDef def)
+    {
+        _context = new HudSettingContext
+        {
+            Def = def, W = w, Frame = _section.Preview.Race.Frame, KnownClasses = S.KnownClasses,
+            Set = values => SetValues(w, def, values), Rebuild = Fill, Pictures = (id, choices) => Pictures(w, def, id, choices),
+        };
+        _preview = new LiveImage { Stretch = Stretch.None, RenderTransform = _previewNudge };
+        RenderOptions.SetBitmapScalingMode(_preview, BitmapScalingMode.NearestNeighbor);
+        _previewMarks = new Canvas { IsHitTestVisible = false };
+        _previewEdge = Hairline.Frame(new Border { Margin = new Thickness(-1), IsHitTestVisible = false, SnapsToDevicePixels = true });
+        _previewEdge.Visibility = Visibility.Collapsed;
+        _previewHighlight = new Canvas { IsHitTestVisible = false };
+        var previewHost = new Grid
+        {
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(WellPad),
+            Background = Brushes.Transparent, Children = { _preview, _previewEdge, _previewHighlight, _previewMarks },
+        };
+        _previewHost = previewHost;
+        if (!IsCustom(w)) HookPreviewDrag(previewHost, w);
+        var scroll = new ScrollViewer
+        {
+            Content = previewHost, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalAlignment = VerticalAlignment.Top, Focusable = false, RenderTransform = _previewFollow,
+        };
+        _well = new Grid { ClipToBounds = true, MinHeight = WellMinHeight, Children = { scroll } };
+        _well.MouseLeftButtonDown += (_, e) => { if (!e.Handled) ClosePanel(); };
+        _well.SizeChanged += (_, e) =>
+        {
+            if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > 1) DrawPreview(w);
+            FollowScroll();
+        };
+        _well.Loaded += (_, _) => HookPageScroll();
+        _well.Unloaded += (_, _) => UnhookPageScroll();
+        _well.Background = Brushes.Transparent;
+
+        var title = new TextBlock { Text = "Preview", Style = Ui.Res<Style>("H3"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        _previewNote = TextFit.TipWhenTrimmed(new TextBlock { Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right, Margin = new Thickness(10, 0, 0, 0) });
+        _previewHidden = Ui.IconText("I.EyeOff", new TextBlock { Text = "Hidden in game", Style = Ui.Res<Style>("Caption") }, "TextMuted");
+        _previewHidden.VerticalAlignment = VerticalAlignment.Center;
+        _previewHidden.Margin = new Thickness(0, 0, 10, 0);
+        _previewHidden.Visibility = w.Enabled ? Visibility.Collapsed : Visibility.Visible;
+        var head = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(title, Dock.Left);
+        DockPanel.SetDock(_previewHidden, Dock.Left);
+        head.Children.Add(title);
+        {
+            _previewTip = new TextBlock { Text = "Click a part to edit it", Style = Ui.Res<Style>("Caption") };
+            var tip = Ui.IconText("I.Move", _previewTip, "TextMuted");
+            tip.VerticalAlignment = VerticalAlignment.Center;
+            tip.Margin = new Thickness(10, 0, 0, 0);
+            DockPanel.SetDock(tip, Dock.Right);
+            head.Children.Add(tip);
+        }
+        head.Children.Add(_previewHidden);
+        head.Children.Add(new FrameworkElement());
+        _previewSource = Ui.Chip("Sample data", "SlateSoft", "SlateDeep");
+        _previewSource.Margin = new Thickness(0, 0, 8, 0);
+        _previewSource.VerticalAlignment = VerticalAlignment.Center;
+        var zoom = Ui.Segmented(new[] { "Fit", "100%" }, _previewActualSize ? 1 : 0, i =>
+        {
+            _previewActualSize = i == 1;
+            DrawPreview(w);
+        }, "hudpreviewzoom");
+        zoom.VerticalAlignment = VerticalAlignment.Center;
+        zoom.Margin = new Thickness(4, 0, 0, 0);
+        zoom.ToolTip = "Fit the preview to this panel, or show it at the size it's drawn in game";
+        var pause = Ui.IconButton(_previewPaused ? "I.Play" : "I.Pause", _previewPaused ? "Play the sample race" : "Pause the sample race", () => { }, "QuietIconButton");
+        pause.VerticalAlignment = VerticalAlignment.Center;
+        pause.Margin = new Thickness(6, 0, 0, 0);
+        pause.Click += (_, _) =>
+        {
+            _previewPaused = !_previewPaused;
+            pause.Content = new Icon { Data = Ui.Res<Geometry>(_previewPaused ? "I.Play" : "I.Pause"), Width = 13, Height = 13 };
+            pause.ToolTip = _previewPaused ? "Play the sample race" : "Pause the sample race";
+            System.Windows.Automation.AutomationProperties.SetName(pause, (string)pause.ToolTip);
+        };
+        _previewPause = pause;
+        var toolButtons = new StackPanel { Orientation = Orientation.Horizontal, Children = { _previewSource, zoom, pause } };
+        DockPanel.SetDock(toolButtons, Dock.Left);
+        var tools = new DockPanel { Margin = new Thickness(0, 8, 0, 0), LastChildFill = true, Children = { toolButtons, _previewNote } };
+        var heading = new StackPanel { Children = { head, tools } };
+        var headBar = new Tile { Style = Ui.Res<Style>("Inset"), Padding = new Thickness(14, 10, 10, 10), Child = heading, Margin = new Thickness(0, 0, 0, Ui.PanelSpacing) };
+
+        var body = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(headBar, Dock.Top);
+        body.Children.Add(headBar);
+        body.Children.Add(_well);
+        var card = new Border { Child = body };
+        _previewWell = card;
+        return card;
+    }
+
+    private FrameworkElement SettingsColumn(HudWidgetConfig w, HudWidgetDef def)
+    {
+        _settings = new Border();
+        FillSettings(w, def);
+        return _settings;
+    }
+
+    private void RefreshTabs(HudWidgetConfig w, HudWidgetDef def)
+    {
+        if (_settings is null || Tabs(w, def).Select(t => t.Title).SequenceEqual(_tabs.Select(t => t.Title))) return;
+        FillSettings(w, def);
+    }
+
+    private void FillSettings(HudWidgetConfig w, HudWidgetDef def)
+    {
+        _tabs = Tabs(w, def);
+        int index = Math.Max(0, _tabs.FindIndex(t => t.Title == _tab));
+        _tab = _tabs[index].Title;
+        _tabBody = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        _tabStrip = Ui.PageTabs(_tabs.Select(t => t.Title).ToList(), index, i =>
+        {
+            _tab = _tabs[i].Title;
+            ShowTab();
+            if (Motion.Flourish && _tabBody is { } shown) Motion.FadeIn(shown);
+        }, "hudtab", compact: true);
+        _tabStrip.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _tabStrip.Margin = new Thickness(0, 0, 10, 0);
+        _settings!.Child = new StackPanel { Children = { _tabStrip, _tabBody } };
+        ShowTab();
+    }
+
+    private void ShowTab()
+    {
+        if (_tabBody is null || _tabs.Count == 0) return;
+        _rows.Clear();
+        _groupHeads.Clear();
+        _tabBody.Children.Clear();
+        var tab = _tabs.FirstOrDefault(t => t.Title == _tab) ?? _tabs[0];
+        foreach (var group in tab.Groups)
+        {
+            var rows = group.Rows();
+            var box = new SettingGroup(group.Title, true, null, foldable: false);
+            foreach (var r in rows) box.Add(r);
+            var tile = new Tile { Style = Ui.Res<Style>("Inset"), Padding = new Thickness(10, 2, 12, 8), Margin = new Thickness(0, 0, 0, 12), Child = box };
+            _groupHeads.Add((tile, rows));
+            _tabBody.Children.Add(tile);
+        }
+        if (_tabBody.Children.Count > 0 && _tabBody.Children[^1] is FrameworkElement last) last.Margin = new Thickness(0);
+        RefreshVisibility();
+    }
+
+    private void RebuildTab() => _tabBody?.Dispatcher.BeginInvoke(ShowTab, System.Windows.Threading.DispatcherPriority.Background);
+
+    private List<EditorTab> Tabs(HudWidgetConfig w, HudWidgetDef def)
+    {
+        var editor = def.EditorDef;
+        var common = CommonGroups(w, def);
+        List<EditorGroup> WidgetGroups(string page) => editor.Groups.Where(g => editor.PageOf(g) == page)
+            .Select(g => new EditorGroup(g.Title ?? page, () => g.Settings.Select(s => IsList(def, s) ? ListRow(def, w, s, g.Settings.Count(x => IsList(def, x)) > 1) : Row(s)).ToList(), g.Settings.Select(s => s.Id).ToList()))
+            .ToList();
+        var commonTabs = common.Select(c => c.Tab).Distinct().ToList();
+        var options = new HudOptions(def, w);
+        bool Shows(string page) => editor.Groups.Where(g => editor.PageOf(g) == page).SelectMany(g => g.Settings).Any(s => s.Visible(options));
+        var tabs = new List<EditorTab>();
+        foreach (var page in editor.Pages.Where(p => !commonTabs.Contains(p) && Shows(p)))
+            tabs.Add(new EditorTab(page, WidgetGroups(page)));
+        if (IsCustom(w)) tabs.Add(PartsEditorTab(w));
+        foreach (var tab in commonTabs)
+            tabs.Add(new EditorTab(tab, common.Where(c => c.Tab == tab).Select(c => new EditorGroup(c.Title, c.Rows, Array.Empty<string>())).Concat(WidgetGroups(tab)).ToList()));
+        return tabs.OrderBy(t => TabRank(t.Title)).ToList();
+    }
+
+    private static int TabRank(string title) => title switch
+    {
+        PartsTab => -1,
+        "Display" => 0,
+        "Visibility" => 1,
+        "Bars" => 3,
+        "Sections" => 4,
+        "Placement" => 5,
+        _ => 2,
+    };
+
+    private string? TabOf(string settingId) =>
+        _tabs.FirstOrDefault(t => t.Groups.Any(g => g.Settings.Contains(settingId, StringComparer.OrdinalIgnoreCase)))?.Title;
+
+    private void HookPageScroll()
+    {
+        UnhookPageScroll();
+        DependencyObject? node = _well;
+        while (node is not null && node is not ScrollViewer) node = VisualTreeHelper.GetParent(node);
+        _pageScroll = node as ScrollViewer;
+        if (_pageScroll is not null) _pageScroll.ScrollChanged += OnPageScroll;
+        FollowScroll();
+    }
+
+    private void UnhookPageScroll()
+    {
+        if (_pageScroll is not null) _pageScroll.ScrollChanged -= OnPageScroll;
+        _pageScroll = null;
+    }
+
+    private void OnPageScroll(object sender, ScrollChangedEventArgs e) => FollowScroll();
+
+    private void FollowScroll()
+    {
+        if (_well is null) return;
+        double shift = 0;
+        if (_pageScroll is not null && _well.IsVisible && _pageScroll.IsAncestorOf(_well))
+        {
+            double above = -_well.TranslatePoint(new Point(0, 0), _pageScroll).Y;
+            double room = _well.ActualHeight - WellPad * 2 - _laidHeight * _previewScale;
+            shift = Math.Round(Math.Clamp(above, 0, Math.Max(0, room)));
+        }
+        if (Math.Abs(_previewFollow.Y - shift) > 0.1) _previewFollow.Y = shift;
+    }
+
+    private double WellHeight() => Math.Max(WellMinHeight, Math.Ceiling(_laidHeight * _previewScale + WellPad * 2));
+
+    private void ClosePanel()
+    {
+        _pin = (null, null);
+        Highlight(null);
+    }
+
+    private void RebuildPanel() => RebuildTab();
+
+    private void OpenPanel(PanelTarget target)
+    {
+        string? tab = target.Tab ?? (target.SettingId is { } sid ? TabOf(sid) : _tabs.FirstOrDefault()?.Title);
+        if (tab is not null && tab != _tab)
+        {
+            int index = _tabs.FindIndex(t => t.Title == tab);
+            if (index >= 0 && _tabStrip is not null) Ui.SetSegment(_tabStrip, index);
+            if (_tab != tab)
+            {
+                _tab = tab;
+                ShowTab();
+            }
+        }
+        _pin = (target.SettingId, target.Key is { } k && target.Id is { } id ? (k, id) : null);
+        Highlight(_pin.Setting, _pin.Item);
+        if (_pin.Item is { } pinned)
+        {
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(() =>
+            {
+                if (_lit.FirstOrDefault(l => l.Setting == _pin.Setting && l.Key == pinned.Key && l.Id == pinned.Id).Box is { } lit) lit.BringIntoView();
+            }, System.Windows.Threading.DispatcherPriority.Loaded);
+            return;
+        }
+        if (target.SettingId is { } setting && _rows.FirstOrDefault(r => string.Equals(r.Setting.Id, setting, StringComparison.OrdinalIgnoreCase)).Row is { } row)
+            row.Dispatcher.BeginInvoke(() => row.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private static bool IsList(HudWidgetDef def, HudSetting s) =>
+        s is PickerSetting or LanesSetting || s is OptionSetting o && def.Option(o.Key) is { Kind: HudOptionKind.Columns };
+
+    private FrameworkElement Row(HudSetting setting)
+    {
+        var row = Linked(setting, SettingRows.Build(setting, _context!));
+        _rows.Add((setting, row));
+        return row;
+    }
+
+    private FrameworkElement ListRow(HudWidgetDef def, HudWidgetConfig w, HudSetting setting, bool titled)
+    {
+        var row = Linked(setting, PickerGrid(def, w, setting, titled), () => _laneKey.TryGetValue(setting.Id, out var key) ? (key, "") : null);
+        _rows.Add((setting, row));
+        return row;
+    }
+
+    private readonly Dictionary<string, int> _lanePick = new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly Dictionary<string, string> _laneKey = new(StringComparer.OrdinalIgnoreCase);
+
+    private FrameworkElement PickerGrid(HudWidgetDef def, HudWidgetConfig w, HudSetting setting, bool titled)
+    {
+        var picker = setting switch
+        {
+            PickerSetting p => p,
+            OptionSetting o => new PickerSetting(o.Key, FieldSettings.NoCategories) { Label = o.Label },
+            _ => null,
+        };
+        var lanes = setting is LanesSetting ls ? ls.Lanes.Select(x => (x.Key, Lane: (string?)x.Lane)).ToList() : new List<(string Key, string? Lane)> { (picker!.Key, null) };
+        var option = def.Option(lanes[0].Key)!;
+        var options = _context!.Options;
+        Func<string, bool> offered = id => picker?.Offers?.Invoke(options, id) ?? true;
+        var choices = option.Choices.Where(c => offered(c.Id)).ToList();
+        var categories = setting is LanesSetting lc ? lc.Categories : picker!.Categories;
+        var model = new ItemPickerModel(choices, lanes.Select(l => ItemPickerModel.Split(options.Value(l.Key))));
+        var hidden = (_painter.Overflow ?? new()).ToHashSet();
+        int lane = Math.Clamp(_lanePick.TryGetValue(setting.Id, out int picked) ? picked : Math.Max(0, model.Lanes.FindIndex(l => l.Count > 0)), 0, lanes.Count - 1);
+        (string Key, string Id)? laneMark = lanes.Count > 1 ? (lanes[lane].Key, "") : null;
+        if (laneMark is { } mark) _laneKey[setting.Id] = mark.Key; else _laneKey.Remove(setting.Id);
+
+        void Apply()
+        {
+            var values = model.Values;
+            var change = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < lanes.Count; i++)
+                change[lanes[i].Key] = picker?.Offers is null ? values[i] : ItemPickerModel.KeepUnoffered(values[i], options.Value(lanes[i].Key), offered);
+            _context!.Set(change);
+        }
+
+        var groups = new List<(string? Title, List<FrameworkElement> Ticks)>();
+        foreach (var (title, items) in model.Grouped(categories, ""))
+        {
+            var ticks = new List<FrameworkElement>();
+            foreach (var choice in items)
+            {
+                string id = choice.Id;
+                int at = model.Lanes.FindIndex(l => l.Contains(id));
+                var tick = PickTick(choice, at == lane, at >= 0 && at != lane ? lanes[at].Lane : null, hidden.Contains((lanes[lane].Key, id)), now =>
+                {
+                    for (int i = 0; i < model.Lanes.Count; i++) model.Remove(i, id);
+                    if (now) model.Add(id, lane);
+                    Apply();
+                    RebuildTab();
+                });
+                string key = lanes[lane].Key;
+                tick = Lights(new Border { Child = tick, BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(6, 0, 4, 0), Background = Brushes.Transparent, BorderBrush = Brushes.Transparent }, setting.Id, key, id);
+                tick.MouseEnter += (_, _) => Highlight(setting.Id, (key, id));
+                tick.MouseLeave += (_, _) => { if (_hoverSetting == setting.Id) Highlight(setting.Id, laneMark); };
+                ticks.Add(tick);
+            }
+            groups.Add((title, ticks));
+        }
+
+        var grid = new Grid { Margin = new Thickness(0, lanes.Count > 1 ? 10 : 4, 0, 2) };
+        void Lay()
+        {
+            int columns = grid.ActualWidth is > 0 and < 520 ? 2 : 3;
+            if (grid.ColumnDefinitions.Count == columns * 2 - 1 && grid.Children.Count > 0) return;
+            grid.Children.Clear();
+            grid.ColumnDefinitions.Clear();
+            grid.RowDefinitions.Clear();
+            for (int c = 0; c < columns; c++)
+            {
+                if (c > 0) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Ui.PanelSpacing) });
+                grid.ColumnDefinitions.Add(new ColumnDefinition());
+            }
+            var blocks = groups.Count == 1 && groups[0].Title is null
+                ? groups[0].Ticks.Chunk((groups[0].Ticks.Count + columns - 1) / columns).Select(c => ((string?)null, c.ToList())).ToList()
+                : groups;
+            for (int i = 0; i < blocks.Count; i++)
+            {
+                var stack = new StackPanel { Margin = new Thickness(0, i < columns ? 0 : 10, 0, 0) };
+                if (blocks[i].Item1 is { } title) stack.Children.Add(TerminalFx.Prompted(new TextBlock { Text = title, Style = Ui.Res<Style>("Eyebrow"), Margin = new Thickness(0, 0, 0, 4) }));
+                foreach (var tick in blocks[i].Item2)
+                {
+                    if (tick.Parent is Panel old) old.Children.Remove(tick);
+                    stack.Children.Add(tick);
+                }
+                if (i % columns == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Grid.SetRow(stack, i / columns);
+                Grid.SetColumn(stack, i % columns * 2);
+                grid.Children.Add(stack);
+            }
+        }
+        Lay();
+        grid.SizeChanged += (_, e) => { if (e.WidthChanged) Lay(); };
+
+        var root = new StackPanel { Margin = new Thickness(0, 4, 0, 2) };
+        if (titled && categories.Count == 0) root.Children.Add(Ui.SubHeader(picker?.Label ?? option.Label, first: true));
+        if (lanes.Count > 1)
+        {
+            var pair = new Grid();
+            pair.ColumnDefinitions.Add(new ColumnDefinition());
+            pair.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Ui.PanelSpacing) });
+            pair.ColumnDefinitions.Add(new ColumnDefinition());
+            var first = LaneButton(setting.Id, lanes[0].Key, lanes[0].Lane, model.Lanes[0].Count, lane == 0, 0, top: true, laneMark);
+            var second = LaneButton(setting.Id, lanes[1].Key, lanes[1].Lane, model.Lanes[1].Count, lane == 1, 1, top: false, laneMark);
+            Grid.SetColumn(second, 2);
+            pair.Children.Add(first);
+            pair.Children.Add(second);
+            root.Children.Add(pair);
+        }
+        root.Children.Add(grid);
+        return root;
+    }
+
+    private Border LaneButton(string settingId, string key, string? name, int count, bool on, int index, bool top, (string Key, string Id)? current)
+    {
+        var glyph = new Border { Width = 22, Height = 15, BorderThickness = new Thickness(1.5, top ? 4 : 1.5, 1.5, top ? 1.5 : 4), CornerRadius = ThemeManager.Round(3), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        glyph.SetResourceReference(Border.BorderBrushProperty, on ? "Accent" : "TextFaint");
+        var label = new TextBlock { Text = (name ?? "") + " bar", Style = Ui.Res<Style>("Body"), FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var tally = new TextBlock { Text = RaceFormat.Count(count, "item"), Style = Ui.Res<Style>("Caption"), VerticalAlignment = VerticalAlignment.Center };
+        var dock = new DockPanel();
+        DockPanel.SetDock(glyph, Dock.Left);
+        DockPanel.SetDock(tally, Dock.Right);
+        dock.Children.Add(glyph);
+        dock.Children.Add(tally);
+        dock.Children.Add(label);
+        var button = Hairline.Frame(new Border { Height = 36, Padding = new Thickness(12, 0, 12, 0), CornerRadius = ThemeManager.Round(8), Child = dock, Cursor = on ? null : Cursors.Hand, Focusable = !on, FocusVisualStyle = Ui.Res<Style>("FocusRing") });
+        button.SetResourceReference(Border.BackgroundProperty, on ? "AccentSoft" : "TileRaised");
+        button.SetResourceReference(Border.BorderBrushProperty, on ? "Accent" : "Line");
+        System.Windows.Automation.AutomationProperties.SetName(button, label.Text);
+        button.MouseEnter += (_, _) => Highlight(settingId, (key, ""));
+        button.MouseLeave += (_, _) => { if (_hoverSetting == settingId) Highlight(settingId, current); };
+        if (!on)
+        {
+            void Pick() { _lanePick[settingId] = index; RebuildTab(); }
+            button.MouseEnter += (_, _) => button.SetResourceReference(Border.BorderBrushProperty, "LineStrong");
+            button.MouseLeave += (_, _) => button.SetResourceReference(Border.BorderBrushProperty, "Line");
+            button.MouseLeftButtonUp += (_, e) => { e.Handled = true; Pick(); };
+            button.KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { e.Handled = true; Pick(); } };
+        }
+        return button;
+    }
+
+    private static FrameworkElement PickTick(HudChoice choice, bool on, string? otherLane, bool doesntFit, Action<bool> toggle)
+    {
+        var name = new TextBlock { Text = choice.Label, Style = Ui.Res<Style>("Body"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        if (!on) name.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
+        var tick = ToggleCards.Row(Ui.Switch(on, toggle), name, null);
+        tick.VerticalAlignment = VerticalAlignment.Center;
+        tick.Margin = new Thickness(0, 2, 0, 2);
+        System.Windows.Automation.AutomationProperties.SetName(tick, choice.Label);
+        if (otherLane is not null)
+        {
+            tick.Opacity = 0.45;
+            tick.ToolTip = "On the " + otherLane.ToLowerInvariant() + " bar. Tick to move it here";
+        }
+        else if (doesntFit) tick.ToolTip = "No room for it in the widget, so it isn't drawn";
+        else if (choice.Help is { } help) tick.ToolTip = help;
+        if (!doesntFit || !on) return tick;
+        var tag = new TextBlock { Text = "Doesn't fit", Style = Ui.Res<Style>("Caption"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+        var dock = new DockPanel();
+        DockPanel.SetDock(tag, Dock.Right);
+        dock.Children.Add(tag);
+        dock.Children.Add(tick);
+        return dock;
+    }
+
+    private (string Setting, string Key, string? Id)? PartAt(HudEditorDef editor, Point at)
+    {
+        var p = PainterPoint(at);
+        (string, string, string?)? best = null;
+        float bestArea = float.MaxValue;
+        void Consider(string key, string? id, System.Drawing.RectangleF box)
+        {
+            float area = box.Width * box.Height;
+            if (!box.Contains(p) || area >= bestArea || editor.SettingForRegion(key) is not { } setting) return;
+            best = (setting, key, id);
+            bestArea = area;
+        }
+        foreach (var (id, box) in _painter.Regions ?? new()) Consider(id, null, box);
+        foreach (var (key, id, box) in _painter.Items ?? new()) Consider(key, id, box);
+        return best;
+    }
+
+    internal (string? Selected, string? Tab) Keep() => (_selected, _tab);
+
+    internal void Restore((string? Selected, string? Tab) keep)
+    {
+        if (keep.Selected is null || Layout?.Widgets.All(w => w.Id != keep.Selected) != false) return;
+        _selected = keep.Selected;
+        _tab = keep.Tab;
+        Fill();
+    }
+
+    internal void SweepSelect(string kind)
+    {
+        if (Layout is not { } layout || HudCatalog.Find(kind) is not { } def) return;
+        if (layout.Widgets.Any(w => w.Kind == kind)) Select(kind);
+        else Add(def);
+    }
+
+    internal IReadOnlyList<(string Name, PanelTarget Target)> SweepParts()
+    {
+        var list = new List<(string, PanelTarget)>();
+        if (Selected() is null) return list;
+        foreach (var tab in _tabs)
+            list.Add(("tab-" + string.Join("-", tab.Title.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries)), new PanelTarget(null, null, null, tab.Title)));
+        if (_tabs.Count > 0) list.Add(("all", new PanelTarget(null, null, null, _tabs[0].Title)));
+        return list;
+    }
+
+    internal void SweepOpen(PanelTarget target) => OpenPanel(target);
+
+    private List<ComboBox> PanelCombos()
+    {
+        var found = new List<ComboBox>();
+        void Walk(DependencyObject node)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+            {
+                var child = VisualTreeHelper.GetChild(node, i);
+                if (child is ComboBox { IsVisible: true } combo) found.Add(combo);
+                else Walk(child);
+            }
+        }
+        if (_tabBody is not null) Walk(_tabBody);
+        return found;
+    }
+
+    internal int SweepDropdowns() => PanelCombos().Count;
+
+    internal void SweepOpenDropdown(int index)
+    {
+        var combos = PanelCombos();
+        foreach (var c in combos) c.IsDropDownOpen = false;
+        if (index < combos.Count)
+        {
+            combos[index].BringIntoView();
+            combos[index].IsDropDownOpen = true;
+        }
+    }
+
+    private List<Control> PanelControls()
+    {
+        var found = new List<Control>();
+        void Walk(DependencyObject node)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+            {
+                var child = VisualTreeHelper.GetChild(node, i);
+                if (child is UIElement { IsVisible: false } or UIElement { IsEnabled: false }) continue;
+                if (child is ComboBox combo) { found.Add(combo); continue; }
+                if (child is HotkeyBox or TextBox) continue;
+                if (child is System.Windows.Controls.Primitives.ButtonBase button) { found.Add(button); continue; }
+                Walk(child);
+            }
+        }
+        if (_tabBody is not null) Walk(_tabBody);
+        return found;
+    }
+
+    internal async Task SweepExercise(string kind)
+    {
+        var reported = new HashSet<string>(StringComparer.Ordinal);
+        void Report(string issue)
+        {
+            if (reported.Add(issue)) Services.ScreenshotRunner.RecordError(new InvalidOperationException(issue));
+        }
+        foreach (var (name, target) in SweepParts())
+        {
+            OpenPanel(target);
+            await Task.Delay(40);
+            for (int i = 0; i < SweepActionCap; i++)
+            {
+                var controls = PanelControls();
+                if (i >= controls.Count) break;
+                var control = controls[i];
+                string label = System.Windows.Automation.AutomationProperties.GetName(control) is { Length: > 0 } n ? n : control is ContentControl { Content: string text } ? text : control.GetType().Name;
+                try
+                {
+                    var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(control);
+                    switch (control)
+                    {
+                        case ComboBox combo:
+                            int before = combo.SelectedIndex;
+                            for (int j = 0; j < combo.Items.Count; j++)
+                            {
+                                combo.SelectedIndex = j;
+                                await Task.Delay(10);
+                            }
+                            if (before >= 0 && before < combo.Items.Count) combo.SelectedIndex = before;
+                            break;
+                        case RadioButton when peer?.GetPattern(System.Windows.Automation.Peers.PatternInterface.SelectionItem) is System.Windows.Automation.Provider.ISelectionItemProvider pick:
+                            pick.Select();
+                            break;
+                        case System.Windows.Controls.Primitives.ToggleButton when peer?.GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle) is System.Windows.Automation.Provider.IToggleProvider toggle:
+                            toggle.Toggle();
+                            await Task.Delay(10);
+                            toggle.Toggle();
+                            break;
+                        default:
+                            if (peer?.GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke) is System.Windows.Automation.Provider.IInvokeProvider invoke) invoke.Invoke();
+                            break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Report($"hud {kind} {name}: “{label}” threw {ex.GetType().Name}: {ex.Message}");
+                }
+                await Task.Delay(30);
+                if (_tab != target.Tab) OpenPanel(target);
+                await Task.Delay(10);
+                if (_tabBody is { } settle) await settle.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+                _settings?.UpdateLayout();
+                if (_settings is not null)
+                    foreach (var finding in Services.ScreenshotRunner.Lint(_settings, $"hud {kind} {name}")) Report(finding);
+            }
+        }
+    }
+
+    private const int SweepActionCap = 160;
+
+    private bool HasParts(HudEditorDef editor) =>
+        (_painter.Regions ?? new()).Any(r => editor.SettingForRegion(r.Id) is not null) || (_painter.Items ?? new()).Any(i => editor.SettingForRegion(i.Key) is not null);
+}

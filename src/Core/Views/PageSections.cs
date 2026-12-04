@@ -157,8 +157,10 @@ internal sealed class SectionView
         _subtitle.Text = def.Subtitle;
         _subtitle.Visibility = next is null && def.Subtitle.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         _name.ToolTip = def.Subtitle.Length > 0 ? def.Subtitle : null;
-        _tools.Content = def.Tools;
-        _tools.Visibility = def.Tools is null ? Visibility.Collapsed : Visibility.Visible;
+        var tools = def.Tools is { Parent: { } owner } && owner != _tools ? null : def.Tools;
+        _tools.Content = tools;
+        _tools.Visibility = tools is null ? Visibility.Collapsed : Visibility.Visible;
+        if (tools is null && _subtitle.Visibility != Visibility.Visible) _heading.Visibility = Visibility.Collapsed;
         if (next is null) return;
         next.Host.Visibility = Visibility.Visible;
         if (_active) def.Shown?.Invoke();

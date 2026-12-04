@@ -150,6 +150,7 @@ internal sealed class DisplayProfileService
             _applyLock.Release();
             if (touched || !string.Equals(before, LastApplied, StringComparison.Ordinal))
                 _app.Displays.NotifyChanged();
+            Version++;
             Changed?.Invoke();
         }
 
@@ -267,10 +268,13 @@ internal sealed class DisplayProfileService
         RaiseChanged();
     }
 
+    public int Version { get; private set; }
+
     public void RaiseChanged()
     {
         _app.Save();
         _app.Hotkeys.RegisterAll();
+        Version++;
         Changed?.Invoke();
     }
 
