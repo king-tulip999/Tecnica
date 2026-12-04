@@ -21,6 +21,13 @@ internal sealed class PresentGuard
         _last = null;
     }
 
+    public bool SamePixels(IntPtr bits, int length)
+    {
+        if (!_valid || _last is null || bits == IntPtr.Zero || _last.Length != length) return false;
+        var now = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AddByteOffset(ref Unsafe.NullRef<byte>(), bits), length);
+        return now.SequenceEqual(_last);
+    }
+
     public bool Same(IntPtr bits, int length, Point at, byte opacity)
     {
         if (bits == IntPtr.Zero || length <= 0)

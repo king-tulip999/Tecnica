@@ -43,7 +43,6 @@ internal static class WidgetCreatorSpotlight
         {
             ("Build your own widgets", $"New in {AppIdentity.Name} {version}: the custom widget"),
             ("A new look for your overlay", $"New in {AppIdentity.Name} {version}"),
-            ("A new look for the app", $"New in {AppIdentity.Name} {version}: Terminal, or keep Classic"),
             ("What else changed", $"{AppIdentity.Name} {version}"),
         };
 
@@ -83,9 +82,7 @@ internal static class WidgetCreatorSpotlight
         var notes = Inset(ChangelogDialog.Notes(app.Updates, app.Updates.UpdatedFrom, justUpdated: true));
         notes.Height = double.NaN;
 
-        var appLook = AppLook(app);
-
-        var pages = new FrameworkElement[] { creator, overlay, appLook.Root, notes };
+        var pages = new FrameworkElement[] { creator, overlay, notes };
         var deck = new Grid();
         foreach (var page in pages) deck.Children.Add(page);
 
@@ -125,10 +122,9 @@ internal static class WidgetCreatorSpotlight
             subtitle.Text = slides[at].Subtitle;
             System.Windows.Automation.AutomationProperties.SetName(card, title.Text);
             back.Visibility = at > 0 ? Visibility.Visible : Visibility.Hidden;
-            next.Content = at < pages.Length - 1 ? "Next" : appLook.Classic() != app.Config.Ui.ClassicLook ? $"Restart {AppIdentity.Name}" : $"Continue to {AppIdentity.Name}";
+            next.Content = at < pages.Length - 1 ? "Next" : $"Continue to {AppIdentity.Name}";
             looks.Active = at == 1;
             stage.Active = at == 0;
-            appLook.Active = at == 2;
             Motion.FadeIn(pages[at]);
             next.Focus();
         }
@@ -137,215 +133,12 @@ internal static class WidgetCreatorSpotlight
 
         card.Loaded += (_, _) => stage.Start();
         card.Unloaded += (_, _) => stage.Stop();
-        appLook.Picked(() => { if (at == pages.Length - 1) Go(at); });
         var shown = window.ShowModal(card);
         Go(0);
         _showSlide = Go;
         await shown;
         _showSlide = null;
         stage.Stop();
-        appLook.Active = false;
-        if (appLook.Classic() != app.Config.Ui.ClassicLook)
-        {
-            app.SetClassicLook(appLook.Classic(), notify: false);
-            app.FlushPendingSave();
-            App.RelaunchAfterExit("");
-        }
-    }
-
-    private sealed class LookPicker
-    {
-        public required FrameworkElement Root { get; init; }
-        public required Action<bool> Run { get; init; }
-        public required Func<bool> Classic { get; init; }
-        public required Action<Action> Picked { get; init; }
-        public bool Active { set => Run(value); }
-    }
-
-    private static LookPicker AppLook(AppServices app)
-    {
-        bool chosen = app.Config.Ui.ClassicLook;
-        Action? picked = null;
-        var terminal = LookTile("Terminal", "Square panels with dashed edges, a solid accent line under the title bar", Mock(true, out var cursor));
-        var classic = LookTile("Classic", "Rounded panels, the corner glow and the contour background", Mock(false, out var glow));
-        var tiles = new Grid { Margin = new Thickness(Side, 0, Side, 0), Height = StageHeight };
-        tiles.ColumnDefinitions.Add(new ColumnDefinition());
-        tiles.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Ui.PanelSpacing) });
-        tiles.ColumnDefinitions.Add(new ColumnDefinition());
-        Grid.SetColumn(classic, 2);
-        tiles.Children.Add(terminal);
-        tiles.Children.Add(classic);
-        var note = new TextBlock { Style = Ui.Res<Style>("Muted"), TextWrapping = TextWrapping.Wrap };
-        void Mark()
-        {
-            foreach (var (tile, on) in new[] { (terminal, !chosen), (classic, chosen) })
-            {
-                tile.SetResourceReference(Border.BorderBrushProperty, on ? "Accent" : "Line");
-                tile.SetResourceReference(Border.BackgroundProperty, on ? "AccentSoft" : "SurfaceAlt");
-            }
-            note.Text = chosen == app.Config.Ui.ClassicLook
-                ? $"You stay on {(chosen ? "Classic" : "Terminal")}. Click the other one to switch. You can change it later in Settings, Appearance."
-                : $"{AppIdentity.Name} restarts in {(chosen ? "Classic" : "Terminal")} after the last page. You can change it later in Settings, Appearance.";
-            picked?.Invoke();
-        }
-        terminal.MouseLeftButtonUp += (_, _) => { chosen = false; Mark(); };
-        classic.MouseLeftButtonUp += (_, _) => { chosen = true; Mark(); };
-        Mark();
-        var noteRow = Ui.IconText("I.Info", note, "TextMuted");
-        noteRow.Margin = new Thickness(Side, 12, Side, 0);
-        var tip = Ui.IconText("I.Zap", new TextBlock { Text = "Tip: Terminal runs lighter on your PC.", Style = Ui.Res<Style>("Muted"), TextWrapping = TextWrapping.Wrap }, "AccentText");
-        tip.Margin = new Thickness(Side, 6, Side, 0);
-        var blink = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever, Duration = TimeSpan.FromSeconds(1.1) };
-        blink.KeyFrames.Add(new DiscreteDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-        blink.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(0.55))));
-        var breathe = new DoubleAnimation(0.22, 0.4, TimeSpan.FromSeconds(2.2)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
-        void Run(bool on)
-        {
-            bool moving = on && Motion.Flourish;
-            cursor.BeginAnimation(UIElement.OpacityProperty, moving ? blink : null);
-            glow.BeginAnimation(UIElement.OpacityProperty, moving ? breathe : null);
-        }
-        return new LookPicker
-        {
-            Root = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Children = { tiles, noteRow, tip } }, Run = Run,
-            Classic = () => chosen, Picked = a => picked = a,
-        };
-    }
-
-    private static Border LookTile(string name, string detail, FrameworkElement mock)
-    {
-        var mockFrame = new Border { ClipToBounds = true, CornerRadius = ThemeManager.Round(6), Child = mock };
-        mockFrame.SetResourceReference(Border.BackgroundProperty, "Bg");
-        var label = new StackPanel { Margin = new Thickness(4, 10, 4, 2), Children =
-        {
-            new TextBlock { Text = name, Style = Ui.Res<Style>("H3") },
-            new TextBlock { Text = detail, Style = Ui.Res<Style>("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) },
-        } };
-        DockPanel.SetDock(label, Dock.Bottom);
-        var tile = new Border
-        {
-            Padding = new Thickness(10), CornerRadius = ThemeManager.Round(8), BorderThickness = new Thickness(1.5), Cursor = System.Windows.Input.Cursors.Hand,
-            Child = new DockPanel { Children = { label, mockFrame } },
-        };
-        System.Windows.Automation.AutomationProperties.SetName(tile, name + " look");
-        return tile;
-    }
-
-    private static TextBlock Text(string text, string brush, double size = 12, bool bold = false)
-    {
-        var t = new TextBlock { Text = text, FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center };
-        t.SetResourceReference(TextBlock.ForegroundProperty, brush);
-        return t;
-    }
-
-    private static FrameworkElement TickRow(string text, bool on, bool square)
-    {
-        var box = new Border { Width = 14, Height = 14, CornerRadius = ThemeManager.Unscaled(square ? 0 : 3), BorderThickness = new Thickness(1.2), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-        box.SetResourceReference(Border.BorderBrushProperty, on ? "Accent" : "InputEdge");
-        if (on)
-        {
-            box.SetResourceReference(Border.BackgroundProperty, "Accent");
-            var check = new Path { Data = Ui.Res<Geometry>("I.Check"), Stretch = Stretch.Uniform, StrokeThickness = 1.6, Margin = new Thickness(2) };
-            check.SetResourceReference(Shape.StrokeProperty, "OnAccent");
-            box.Child = check;
-        }
-        return new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 7, 0, 0), Children = { box, Text(text, "Text") } };
-    }
-
-    private static FrameworkElement PickRow(bool square)
-    {
-        var pick = new Border { CornerRadius = ThemeManager.Unscaled(square ? 0 : 6), BorderThickness = Hairline.Edges(), Padding = new Thickness(9, 3, 9, 3), HorizontalAlignment = HorizontalAlignment.Right, Child = Text("Last page used", "Text") };
-        pick.SetResourceReference(Border.BorderBrushProperty, "InputEdge");
-        return new Grid { Margin = new Thickness(0, 8, 0, 0), Children = { new Border { VerticalAlignment = VerticalAlignment.Center, Child = Text("Open on", "Text") }, pick } };
-    }
-
-    private static FrameworkElement Mock(bool terminal, out UIElement moving)
-    {
-        var root = new Grid();
-        if (terminal)
-        {
-            var dots = new Canvas { IsHitTestVisible = false, Opacity = 0.35 };
-            var random = new Random(7);
-            for (int i = 0; i < 70; i++)
-            {
-                var block = new Rectangle { Width = 3, Height = 3 };
-                block.SetResourceReference(Shape.FillProperty, "AccentSoft");
-                Canvas.SetLeft(block, random.Next(0, 460));
-                Canvas.SetTop(block, random.Next(30, 300));
-                dots.Children.Add(block);
-            }
-            root.Children.Add(dots);
-        }
-        else
-        {
-            var lines = new Canvas { IsHitTestVisible = false, Opacity = 0.5 };
-            for (int i = 0; i < 9; i++)
-            {
-                double y = 40 + i * 32;
-                var wave = new Path { StrokeThickness = 1, Data = Geometry.Parse(FormattableString.Invariant($"M-10,{y} C90,{y - 22} 160,{y + 26} 260,{y} S420,{y - 20} 520,{y + 8}")) };
-                wave.SetResourceReference(Shape.StrokeProperty, "Line");
-                lines.Children.Add(wave);
-            }
-            root.Children.Add(lines);
-            var halo = new Ellipse { Width = 300, Height = 160, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(-110, -90, 0, 0), Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 60 }, IsHitTestVisible = false, Opacity = 0.3 };
-            halo.SetResourceReference(Shape.FillProperty, "Accent");
-            root.Children.Add(halo);
-        }
-
-        var nav = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 10, 12, 0) };
-        var tabs = new[] { "Overlay", "Stats", "Setups" };
-        for (int i = 0; i < tabs.Length; i++)
-        {
-            if (!terminal) nav.Children.Add(Text("/", "TextFaint", 12));
-            var tab = new StackPanel { Margin = new Thickness(terminal ? (i == 0 ? 0 : 8) : 4, 0, terminal ? 0 : 4, 0) };
-            tab.Children.Add(Text($"[ {tabs[i]} ]", i == 0 ? "AccentText" : "TextMuted", 12, i == 0));
-            if (terminal && i == 0)
-            {
-                var under = new Border { Height = 2, Margin = new Thickness(0, 3, 0, 0) };
-                under.SetResourceReference(Border.BackgroundProperty, "Accent");
-                tab.Children.Add(under);
-            }
-            nav.Children.Add(tab);
-        }
-        var rule = new Border { Height = terminal ? 1.5 : 2, Margin = new Thickness(0, terminal ? 3 : 8, 0, 0) };
-        rule.SetResourceReference(Border.BackgroundProperty, "Accent");
-        if (!terminal)
-        {
-            var fade = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
-            fade.GradientStops.Add(new GradientStop(Colors.Black, 0));
-            fade.GradientStops.Add(new GradientStop(Colors.Transparent, 1));
-            rule.OpacityMask = fade;
-        }
-
-        FrameworkElement Panel(string heading, params FrameworkElement[] rows)
-        {
-            var body = new StackPanel { Margin = new Thickness(14, 11, 14, 12) };
-            var head = new StackPanel { Orientation = Orientation.Horizontal, Children = { Text("// " + heading, "Heading", 14, true) } };
-            body.Children.Add(head);
-            foreach (var row in rows) body.Children.Add(row);
-            if (terminal)
-            {
-                var edge = new Rectangle { StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 3, 3 }, SnapsToDevicePixels = true };
-                edge.SetResourceReference(Shape.StrokeProperty, "InputEdge");
-                var box = new Grid { Margin = new Thickness(12, 0, 12, 10), Children = { edge, body } };
-                box.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "Surface");
-                return box;
-            }
-            var card = new Border { Margin = new Thickness(12, 0, 12, 10), CornerRadius = ThemeManager.Unscaled(8), BorderThickness = Hairline.Edges(), Child = body, Opacity = 0.96 };
-            card.SetResourceReference(Border.BackgroundProperty, "Surface");
-            card.SetResourceReference(Border.BorderBrushProperty, "LineStrong");
-            return card;
-        }
-
-        var startup = Panel("Startup", TickRow("Start with Windows", true, terminal), TickRow("Close in background", false, terminal));
-        var caret = Text("_", "AccentText", 14, true);
-        if (terminal) ((StackPanel)((StackPanel)((Grid)startup).Children[1]).Children[0]).Children.Add(caret);
-        else caret.Visibility = Visibility.Collapsed;
-        var window = Panel("Window", PickRow(terminal), TickRow("Keep on top", false, terminal));
-        var content = new StackPanel { Children = { nav, rule, new FrameworkElement { Height = 12 }, startup, window } };
-        root.Children.Add(content);
-        moving = terminal ? caret : root.Children[1];
-        return root;
     }
 
     private static Tile Inset(FrameworkElement child) =>

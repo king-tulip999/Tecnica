@@ -144,19 +144,13 @@ public partial class App : Application
             config.Ui.Theme = asked;
             config.Ui.Animations = false;
         }
-        if (config.Ui.Theme == AppTheme.Classic)
-        {
-            config.Ui.Theme = AppTheme.Glow;
-            config.Ui.ClassicLook = true;
-        }
         PerfProbe.Mark("config");
         if (!(config.Ui.StartMinimized && withTray && !afterUpdate)) TopographyBackdrop.Preload(config.Ui.Window);
         Grr.GrrResources.Install();
         Theme.Themes.Register(Grr.GrrTheme.Spec);
-        bool classic = config.Ui.ClassicLook && !AppIdentity.IsGraphica;
         if (AppIdentity.IsTecnica || !Theme.Themes.Exists(config.Ui.Theme))
             config.Ui.Theme = AppTheme.Glow;
-        SimRacing.Hud.HudPainter.TerminalLook = !AppIdentity.IsGraphica && !classic;
+        SimRacing.Hud.HudPainter.TerminalLook = !AppIdentity.IsGraphica;
         Theme.Themes.SetOledCustom(config.Ui.OledCustom);
         Theme.Themes.SetAccent(config.Ui.Accent);
         foreach (var themeSet in Theme.ThemeSets.All)
@@ -184,7 +178,6 @@ public partial class App : Application
         }
 
         if (SimRacing.Hud.HudPainter.TerminalLook) Core.Services.TerminalLook.Attach(window);
-        else if (!AppIdentity.IsGraphica) Core.Services.TerminalLook.FontOnly();
         bool testRun = false;
         StartTestRun(window, e.Args, ref testRun);
         if (testRun) return;

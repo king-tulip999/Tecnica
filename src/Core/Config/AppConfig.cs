@@ -218,19 +218,9 @@ public sealed class UiSettings
 
     public AppTheme Theme { get; set; } = AppTheme.Glow;
 
-    public bool ClassicLook { get; set; }
-
-    public int LookVersion { get; set; }
-
-    public static void KeepClassicLook(UiSettings ui)
+    public static void DropClassicTheme(UiSettings ui)
     {
-        if (ui.LookVersion < 1 && !ui.SetupPending) ui.ClassicLook = true;
-        if (ui.Theme == AppTheme.Classic)
-        {
-            ui.Theme = AppTheme.Glow;
-            ui.ClassicLook = true;
-        }
-        ui.LookVersion = 1;
+        if (ui.Theme == AppTheme.Classic) ui.Theme = AppTheme.Glow;
     }
 
     public CustomThemeSettings OledCustom { get; set; } = new();

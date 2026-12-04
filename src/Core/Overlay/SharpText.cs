@@ -14,7 +14,7 @@ internal readonly record struct TextFace(string? System, int Stretch = 5);
 
 internal sealed class SharpText : IDisposable
 {
-    private readonly record struct Run(string Text, float Size, int Weight, Color Color, RectangleF Box, TextAlign Align, bool Crisp, TextFace Face);
+    private readonly record struct Run(string Text, float Size, int Weight, Color Color, RectangleF Box, TextAlign Align, bool Crisp, TextFace Face, RectangleF Clip);
 
     private readonly record struct LayoutKey(string Text, float Size, int Weight, TextAlign Align, float Width, float Height, TextFace Face);
 
@@ -125,18 +125,29 @@ internal sealed class SharpText : IDisposable
         return Inks[key] = new InkBox(-over.Left, Room + over.Right, -over.Top, Room + over.Bottom, lines[0].Baseline);
     }
 
-    public void Clear() => _runs.Clear();
+    private readonly List<(float X1, float Y1, float X2, float Y2, float Width, Color Color)> _lines = new();
+
+    public void Clear()
+    {
+        _runs.Clear();
+        _lines.Clear();
+    }
+
+    public void Line(float x1, float y1, float x2, float y2, float width, Color color)
+    {
+        if (color.A > 0 && width > 0) _lines.Add((x1, y1, x2, y2, width, color));
+    }
 
     public const int Regular = 400, Semibold = 600, Bold = 700;
 
-    public void Add(string text, float size, int weight, Color color, RectangleF box, TextAlign align, bool crisp = false, TextFace face = default)
+    public void Add(string text, float size, int weight, Color color, RectangleF box, TextAlign align, bool crisp = false, TextFace face = default, RectangleF clip = default)
     {
-        if (text.Length > 0 && color.A > 0 && box.Width > 0) _runs.Add(new Run(text, size, weight, color, box, align, crisp, face));
+        if (text.Length > 0 && color.A > 0 && box.Width > 0) _runs.Add(new Run(text, size, weight, color, box, align, crisp, face, clip));
     }
 
     public bool Render(IntPtr dc, Size size)
     {
-        if (_runs.Count == 0) return true;
+        if (_runs.Count == 0 && _lines.Count == 0) return true;
         if (dc == IntPtr.Zero || !Factories()) return false;
         try
         {
@@ -170,7 +181,15 @@ internal sealed class SharpText : IDisposable
                 float a = r.Color.A / 255f;
                 _brush!.Color = new Color4(r.Color.R / 255f, r.Color.G / 255f, r.Color.B / 255f, a);
                 float left = r.Box.X, top = r.Box.Y, right = left + r.Box.Width, bottom = top + r.Box.Height;
+                bool clipped = r.Clip.Width > 0 && r.Clip.Height > 0;
+                if (clipped) _target.PushAxisAlignedClip(new Vortice.RawRectF(r.Clip.Left, r.Clip.Top, r.Clip.Right, r.Clip.Bottom), AntialiasMode.Aliased);
                 _target.DrawTextLayout(new System.Numerics.Vector2(left, top), Layout(r, right - left, bottom - top), _brush);
+                if (clipped) _target.PopAxisAlignedClip();
+            }
+            foreach (var l in _lines)
+            {
+                _brush!.Color = new Color4(l.Color.R / 255f, l.Color.G / 255f, l.Color.B / 255f, l.Color.A / 255f);
+                _target.DrawLine(new System.Numerics.Vector2(l.X1, l.Y1), new System.Numerics.Vector2(l.X2, l.Y2), _brush, l.Width);
             }
             _target.EndDraw();
             GdiFlush();
@@ -185,6 +204,7 @@ internal sealed class SharpText : IDisposable
         finally
         {
             _runs.Clear();
+            _lines.Clear();
             DropUnused();
         }
     }

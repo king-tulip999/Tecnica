@@ -25,7 +25,7 @@ internal interface IHudEditorHost
     void ShowSettings(string anchor);
 }
 
-internal sealed class RaceHudSection : StackPanel, IScreenshotStates, IHudEditorHost, IStagedBuild
+internal sealed partial class RaceHudSection : StackPanel, IScreenshotStates, IHudEditorHost, IStagedBuild
 {
     private static readonly string[] Tabs = { "Widgets", "Alerts", "Fuel", "Overlay settings", "VR settings" };
     private const int WidgetsTab = 0, AlertsTabIndex = 1, FuelTabIndex = 2, SettingsTab = 3, VrTab = 4;
@@ -535,6 +535,7 @@ internal sealed class RaceHudSection : StackPanel, IScreenshotStates, IHudEditor
         }
         Add("Next layout", "hud.layout", () => S.NextLayoutHotkey, k => S.NextLayoutHotkey = k);
         Add("Previous layout", "hud.layout.previous", () => S.PreviousLayoutHotkey, k => S.PreviousLayoutHotkey = k);
+        foreach (var l in S.Layouts) Add($"Use “{l.Name}”", SimRacingPlugin.LayoutHotkeyId(l), () => l.Hotkey, k => l.Hotkey = k);
         var stack = new StackPanel();
         stack.Children.Add(new TextBlock { Text = "Layout keybinds", Style = Ui.Res<Style>("H3"), Margin = new Thickness(0, 0, 0, 8) });
         stack.Children.Add(grid);
@@ -671,6 +672,7 @@ internal sealed class RaceHudSection : StackPanel, IScreenshotStates, IHudEditor
     private StackPanel HudSettingsTab()
     {
         var root = HudSettings(_app, Changed, Build, RefreshStatus);
+        AddOverlayLooks(root);
         if (AppIdentity.SimHub) return root;
         var web = BrowserSources(_app, Changed);
         Ui.Anchor(web, WebAnchor);
@@ -966,6 +968,7 @@ internal sealed class RaceHudSection : StackPanel, IScreenshotStates, IHudEditor
         if (!AppIdentity.SimHub)
             nightRows.Add(Ui.SettingRow("Night mode keybind", "Switches night mode on and off.", KeyBox(app, "hud.night", () => S.NightHotkey, k => S.NightHotkey = k, "Night mode keybind")));
         root.Children.Add(Group("Overlay", null, overlayRows.ToArray()));
+        root.Children.Add(HideEverywhereGroup(app, changed));
         root.Children.Add(Group("Units and clock", null, unitRows));
         root.Children.Add(Group("Appearance", null, nightRows.Concat(LookRows(a, changed, rebuild, (t, d, c, f) => Ui.SettingRow(t, d, c, f is null ? null : D(f.Value.Same, f.Value.Reset, f.Value.Shown)))).Concat(new UIElement[] {
             Ui.SettingRow("Font", null, Ui.Combo(FontChoices(null), a.Font, c => { a.Font = c.Id ?? HudFonts.Saira; changed(); }),
@@ -983,14 +986,25 @@ internal sealed class RaceHudSection : StackPanel, IScreenshotStates, IHudEditor
             changed();
             Host()?.ShowGrid();
         }, step: RaceHudSettings.GridStep);
+        var gapRow = Ui.SettingRow("Gap between widgets", "Widgets dropped beside another one also snap this far from it. 0 = edges touch.",
+            Ui.SliderWithValue(0, RaceHudSettings.MaxSnapGap, S.SnapGap, "{0:0} px", v => { S.SnapGap = (int)v; changed(); }));
+        gapRow.Visibility = S.Snap ? Visibility.Visible : Visibility.Collapsed;
         root.Children.Add(Group("Widget positioning", null,
-            Ui.SettingRow("Snap while positioning", "Edges and centers line up with other widgets and the screen, and gaps match the gaps already between widgets; else a grid. Hold Alt to place freely.", Ui.Switch(S.Snap, on => { if (Host() is { } host) host.SetSnap(on); else S.Snap = on; changed(); })),
+            Ui.SettingRow("Snap while positioning", "Edges and centers line up with other widgets and the screen, and gaps match the gaps already between widgets; else a grid. Hold Alt to place freely.", Ui.Switch(S.Snap, on =>
+            {
+                if (Host() is { } host) host.SetSnap(on); else S.Snap = on;
+                gapRow.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+                changed();
+            })),
+            gapRow,
             Ui.SettingRow("Show the grid while positioning", "Snapping works with the grid hidden.", Ui.Switch(S.GridShown, on => { if (Host() is { } host) host.SetGridShown(on); else S.GridShown = on; changed(); })),
             Ui.SettingRow("Grid spacing", "Shown over your screens while you adjust it.", grid),
             Ui.SettingRow("Arrange on screen keybind", "Starts and ends arranging, like the Arrange on screen button at the top.",
                 KeyBox(app, "hud.edit", () => S.EditHotkey, k => S.EditHotkey = k, "Arrange on screen keybind")),
             Ui.SettingRow("Edit layout keybind", "Opens the overlay editor over the game.",
                 KeyBox(app, "hud.quickedit", () => S.QuickEditHotkey, k => S.QuickEditHotkey = k, "Edit layout keybind"))));
+        root.Children.Add(MonitorScaleGroup(app, changed));
+        root.Children.Add(FocusGroup(app, changed));
 
         return root;
     }
@@ -1195,6 +1209,10 @@ internal sealed class RaceHudSection : StackPanel, IScreenshotStates, IHudEditor
             buttons.Children.Insert(0, dismiss);
             buttons.Children.Insert(0, dismissLabel);
         }
+        var history = Ui.LabeledButton("I.Clock", "Alert history", () => _ = AlertHistoryDialog.Show(_window, Host?.Race, S.Clock24h));
+        history.VerticalAlignment = VerticalAlignment.Center;
+        history.Margin = new Thickness(0, 0, Ui.GroupGap, 0);
+        buttons.Children.Add(history);
         foldAll.Margin = new Thickness(0);
         buttons.Children.Add(foldAll);
         root.Children.Add(buttons);
@@ -1261,6 +1279,11 @@ internal sealed class RaceHudSection : StackPanel, IScreenshotStates, IHudEditor
             go.VerticalAlignment = VerticalAlignment.Center;
             below = new WrapPanel { Margin = new Thickness(0, 3, 0, 0), Children = { note, go } };
         }
+        var extras = new StackPanel { Margin = new Thickness(0, 2, 0, 4) };
+        if (below is not null) extras.Children.Add(below);
+        extras.Children.Add(AlertRowExtras.Rename(def, Mine, () => S.Alerts.TryGetValue(def.Id, out var x) ? x.Text : null, Changed));
+        if (def.Id == "tires.range") extras.Children.Add(AlertRowExtras.TireRanges(Mine, () => S.Alerts.GetValueOrDefault(def.Id), S.Units, Changed));
+        below = extras;
         NumberBox? box = null;
         if (def.Threshold is not null)
         {
@@ -1496,6 +1519,8 @@ internal sealed class RaceHudSection : StackPanel, IScreenshotStates, IHudEditor
             }
     }
 
+    private static readonly string[] MapColorKeys = { "classColors", "battleRule", "lapRule", "pitRule", "friendRule", "trail" };
+
     public IEnumerable<(string Name, Func<Task> Enter)> ScreenshotStates()
     {
         yield return ("hud", () => { SelectTab(WidgetsTab); return Task.CompletedTask; });
@@ -1506,13 +1531,42 @@ internal sealed class RaceHudSection : StackPanel, IScreenshotStates, IHudEditor
         yield return ("hud-lit", async () => { _widgets?.Select("relative"); await Task.Delay(400); if (_widgets is { } lw) await lw.LightFirstColumn(); await Task.Delay(200); });
         yield return ("hud-standings", () => { _widgets?.Select("standings"); return Task.CompletedTask; });
         yield return ("hud-map", () => { _widgets?.Select("map"); return Task.CompletedTask; });
+        yield return ("hud-inputs-rpm", async () =>
+        {
+            _widgets?.SetOption("inputs", "tach", "arc");
+            _widgets?.SetOption("inputs", "lights", "zones");
+            _widgets?.SetOption("inputs", "gearInk", "gear");
+            await Task.Delay(200);
+            _widgets?.Reveal("inputs", "zoneGreen");
+            await Task.Delay(400);
+        });
+        yield return ("hud-inputs-needle", async () => { _widgets?.Reveal("inputs", "rpmNeedle"); await Task.Delay(400); });
+        yield return ("hud-inputs-gear", async () => { _widgets?.Reveal("inputs", "gearColors"); await Task.Delay(400); });
+        yield return ("hud-inputs-pedals", async () => { _widgets?.SetOption("inputs", "tach", "dial"); await Task.Delay(200); _widgets?.Reveal("inputs", "pedalColors"); await Task.Delay(400); });
+        yield return ("hud-inputs-trace", async () => { _widgets?.Reveal("inputs", "traceSeconds"); await Task.Delay(400); });
+        yield return ("hud-inputs-edge", async () => { _widgets?.SetOption("inputs", "edgeGlow", "true"); await Task.Delay(200); _widgets?.Reveal("inputs", "edgeGlowSize"); await Task.Delay(400); });
+        yield return ("hud-map-colors", async () => { foreach (var k in MapColorKeys) _widgets?.SetOption("map", k, "true"); await Task.Delay(600); _widgets?.Reveal("map", "classColors"); await Task.Delay(1000); });
+        yield return ("hud-map-friends", async () => { _widgets?.Reveal("map", "friendRule"); await Task.Delay(300); });
+        yield return ("hud-map-colors-done", () => { foreach (var k in MapColorKeys) _widgets?.SetOption("map", k, null); return Task.CompletedTask; });
         yield return ("hud-custom", async () => { _widgets?.OpenCreator(); await Task.Delay(500); });
         yield return ("hud-creator", async () => { _widgets?.OpenCreator(); if (ScreenshotRunner.Folder is { } folder) await WidgetCreatorWindow.ShootAsync(folder); });
+        yield return ("hud-creator-filled", async () =>
+        {
+            static HudWidgetConfig Part(string kind, double x, double y, double w, double h) => SimRacing.Hud.Widgets.CustomWidget.Part(kind, x, y, w, h);
+            var widget = new HudWidgetConfig
+            {
+                Id = HudWidgetConfig.NewId(SimRacing.Hud.Widgets.CustomWidget.Kind), Kind = SimRacing.Hud.Widgets.CustomWidget.Kind, W = 600, H = 300,
+                Parts = new() { Part("el.shift", 0, 0, 1, 0.1), Part("relative", 0, 0.13, 0.64, 0.87), Part("el.gear", 0.67, 0.13, 0.33, 0.45), Part("el.delta", 0.67, 0.62, 0.33, 0.38) },
+            };
+            WidgetCreatorWindow.Open(_app, ShownLayout, widget, _ => { });
+            if (ScreenshotRunner.Folder is { } folder) await WidgetCreatorWindow.ShootAsync(System.IO.Path.Combine(folder, "filled"));
+        });
         yield return ("hud-spotlight", async () => { if (_window is MainWindow main) _ = WidgetCreatorSpotlight.Show(main, _app); await Task.Delay(1500); });
         yield return ("hud-spotlight-look", async () => { WidgetCreatorSpotlight.ShowSlide(1); await Task.Delay(1000); });
-        yield return ("hud-spotlight-app-look", async () => { WidgetCreatorSpotlight.ShowSlide(2); await Task.Delay(1000); });
-        yield return ("hud-spotlight-notes", async () => { WidgetCreatorSpotlight.ShowSlide(3); await Task.Delay(1500); });
+        yield return ("hud-spotlight-notes", async () => { WidgetCreatorSpotlight.ShowSlide(2); await Task.Delay(1500); });
         yield return ("hud-spotlight-closed", () => { _window.CloseModal(false); return Task.CompletedTask; });
+        yield return ("looks-overlay", async () => { SelectTab(SettingsTab); await Task.Delay(400); _overlayLooksGroup?.BringIntoView(); await Task.Delay(300); });
+        yield return ("looks-style", async () => { SelectTab(WidgetsTab); await Task.Delay(300); _widgets?.ShowStyleTab("relative"); await Task.Delay(500); });
         yield return ("hud-standings-every-column", () =>
         {
             var all = Core.SimRacing.Hud.Widgets.StandingsWidget.Options.First(o => o.Key == "columns").Choices!.Select(c => c.Id);
@@ -1548,6 +1602,10 @@ internal sealed class RaceHudSection : StackPanel, IScreenshotStates, IHudEditor
         yield return ("hud-relative-all-classes", () => { _widgets?.SetOption("relative", "classes", null); return Task.CompletedTask; });
         yield return ("hud-timing", () => { _widgets?.ShowAll("timing"); return Task.CompletedTask; });
         yield return ("hud-fuel-sections", () => { _widgets?.ShowAll("fuel"); return Task.CompletedTask; });
+        yield return ("hud-fuel-bar-colors", async () => { _widgets?.Reveal("fuel", "barColors"); await Task.Delay(400); });
+        yield return ("hud-tyres-colors", async () => { _widgets?.Reveal("tyres", "tempScale"); await Task.Delay(400); });
+        yield return ("hud-tyres-targets", async () => { _widgets?.SetOption("tyres", "window", "true"); _widgets?.Reveal("tyres", "rearWindow"); await Task.Delay(400); });
+        yield return ("hud-tyres-targets-done", () => { _widgets?.SetOption("tyres", "window", null); return Task.CompletedTask; });
         yield return ("hud-layout-keys", async () => { if (_layoutKeys is { } b) LayoutKeysBox(b); await Task.Delay(300); });
         yield return ("hud-layout-keys-done", () => { if (_layoutKeysBox is { } p) p.IsOpen = false; return Task.CompletedTask; });
         yield return ("hud-tyres-when-needed",() => { _widgets?.ShowWhenNeeded("tyres"); return Task.CompletedTask; });
@@ -1576,6 +1634,9 @@ internal sealed class RaceHudSection : StackPanel, IScreenshotStates, IHudEditor
             _widgets?.ShowAll("ledboard");
             return Task.CompletedTask;
         });
+        yield return ("hud-alerts", async () => { SelectTab(AlertsTabIndex); await Task.Delay(400); });
+        yield return ("hud-alert-history", async () => { _ = AlertHistoryDialog.Show(_window, Host?.Race, S.Clock24h); await Task.Delay(500); });
+        yield return ("hud-alert-history-done", () => { _window.CloseModal(false); SelectTab(WidgetsTab); return Task.CompletedTask; });
         foreach (var def in HudCatalog.All)
         {
             string kind = def.Kind;

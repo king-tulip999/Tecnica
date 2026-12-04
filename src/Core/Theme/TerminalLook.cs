@@ -348,13 +348,6 @@ internal static class TerminalLook
             d[key] = mono;
     }
 
-    public static void FontOnly()
-    {
-        var fonts = new ResourceDictionary();
-        Fonts(fonts);
-        Application.Current.Resources.MergedDictionaries.Add(fonts);
-    }
-
     private static DrawingBrush Dotted(Color ink)
     {
         var group = new DrawingGroup();

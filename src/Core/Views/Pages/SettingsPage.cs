@@ -470,12 +470,10 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         foreach (var entry in picks.Take(QuickThemes))
             wrap.Children.Add(ThemeTile(source, entry, entry.Id == applied.Id, pixels));
         look.Children.Add(wrap);
-        if (!AppIdentity.IsGraphica)
+        if (source.Options(applied, () => source.Apply(applied)) is { } options)
         {
-            var style = Ui.Segmented(new[] { "Terminal", "Classic" }, U.ClassicLook ? 1 : 0, i => _app.SetClassicLook(i == 1), "app-look");
-            var lookRow = Ui.SettingRow("Look", "Classic: rounded panels and the corner glow, from before the terminal look.", style);
-            Ui.Anchor(lookRow, "settings.app-look");
-            look.Children.Add(lookRow);
+            options.Margin = new Thickness(0, 6, 0, 0);
+            look.Children.Add(options);
         }
 
         var motion = Section("Motion");

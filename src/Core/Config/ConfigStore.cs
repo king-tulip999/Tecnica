@@ -157,7 +157,7 @@ public static class ConfigStore
             config.Ui.DarkMode = null;
         }
         UiSettings.DropPastelTheme(config.Ui);
-        UiSettings.KeepClassicLook(config.Ui);
+        UiSettings.DropClassicTheme(config.Ui);
         config.Ui.OledCustom.Normalize();
         config.Ui.Accent = Core.Theme.GlowAccent.Stored(config.Ui.Accent);
         foreach (var themeSet in Theme.ThemeSets.All)

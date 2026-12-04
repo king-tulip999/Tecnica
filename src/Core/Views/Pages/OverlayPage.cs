@@ -295,18 +295,6 @@ internal sealed class OverlayPage : UserControl, IPage, IScreenshotStates
         head.Children.Add(Detached(_sourceChip));
         stack.Children.Add(head);
         stack.Children.Add(new Tile { Margin = new Thickness(0, 10, 0, 0), Child = new Tile { Child = scene, ClipToBounds = true } });
-        if (_closeUpBox.Child is null)
-        {
-            var closeUpStack = new StackPanel();
-            closeUpStack.Children.Add(new TextBlock { Text = "Actual size", Style = Ui.Res<Style>("Caption"), Margin = new Thickness(0, 0, 0, 4) });
-            closeUpStack.Children.Add(new ScrollViewer { Content = _closeUp, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false });
-            _closeUpBox.Child = closeUpStack;
-        }
-        stack.Children.Add(Detached(_closeUpBox));
-        _previewNote.Style = Ui.Res<Style>("Caption");
-        _previewNote.TextWrapping = TextWrapping.Wrap;
-        _noteRow.Margin = new Thickness(0, 8, 0, 0);
-        stack.Children.Add(Detached(_noteRow));
         _left.Children.Add(Card(stack));
     }
 

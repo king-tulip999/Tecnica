@@ -45,6 +45,7 @@ internal sealed partial class WidgetCreatorWindow
         look.Children.Add(Field("Background", Valued(Ui.SliderWithValue(0, 100, _w.Background ?? 75, v => $"{v:0}%", v => Live(() => _w.Background = (int)Math.Round(v)), 100), v => $"{v:0}%")));
         look.Children.Add(Field("Opacity", Valued(Ui.SliderWithValue(20, 100, _w.Opacity, v => $"{v:0}%", v => Live(() => _w.Opacity = (int)Math.Round(v)), 100), v => $"{v:0}%")));
         _inspector.Children.Add(Fold("Background and opacity", $"{_w.Background ?? 75}% · {_w.Opacity}%", look, () => _lookOpen, v => _lookOpen = v));
+        WidgetEffects();
     }
 
     private static FrameworkElement Fold(string title, string summary, FrameworkElement body, Func<bool> isOpen, Action<bool> setOpen)
@@ -93,10 +94,11 @@ internal sealed partial class WidgetCreatorWindow
         heading.Children.Add(actions);
         heading.Children.Add(title);
         _inspector.Children.Add(heading);
+        if (part.Group is not null) _inspector.Children.Add(GroupNote(part));
 
         if (part.Kind is "el.text" or "el.title")
         {
-            var words = new TextBox { Text = part.Name ?? "", MaxLength = Ui.NameLength };
+            var words = new TextBox { Text = part.Name ?? "", MaxLength = part.Kind == "el.text" ? TextLength : Ui.NameLength };
             System.Windows.Automation.AutomationProperties.SetName(words, part.Kind == "el.text" ? "Text" : "Title");
             words.GotKeyboardFocus += (_, _) => Remember();
             words.TextChanged += (_, _) =>
@@ -106,7 +108,9 @@ internal sealed partial class WidgetCreatorWindow
             };
             words.Width = 200;
             _inspector.Children.Add(Field(part.Kind == "el.text" ? "Text" : "Title", words));
+            if (part.Kind == "el.text") InsertValueButton(words);
         }
+        if (CreatorFields.Of(part.Kind) is { } extra) CreatorFieldRows(part, extra);
 
         var context = new HudSettingContext
         {
@@ -168,6 +172,7 @@ internal sealed partial class WidgetCreatorWindow
         }
         if (def.HideWhenEmpty is { } hides && !def.HideAlways)
             _inspector.Children.Add(Tick("Only when needed", def.Needed, part.OnlyWhenNeeded ?? hides, v => part.OnlyWhenNeeded = v));
+        PartEffects(part);
 
         var place = new StackPanel();
         var note = Ui.Text("Drag the part in the preview, or set it here", "Caption");
@@ -189,6 +194,7 @@ internal sealed partial class WidgetCreatorWindow
             _w.Parts.Add(part);
         }));
         place.Children.Add(new WrapPanel { Margin = new Thickness(0, 6, 0, 0), Children = { fill, front } });
+        place.Children.Add(MirrorButtons(new List<HudWidgetConfig> { part }));
         string size = $"{Math.Round(part.W * _w.W)} × {Math.Round(part.H * _w.H)} px";
         _inspector.Children.Add(Fold("Position and size", size, place, () => _placeOpen, v => _placeOpen = v));
     }
@@ -236,6 +242,11 @@ internal sealed partial class WidgetCreatorWindow
                 return;
             }
             _part = part.Id;
+            if (!Here(part))
+            {
+                SetEditPage(part.Page - 1);
+                Draw();
+            }
             Inspect();
             DrawFrames();
         };
@@ -370,7 +381,15 @@ internal sealed partial class WidgetCreatorWindow
         var copy = Ui.LabeledButton("I.Copy", "Copy", () => CopyParts(parts));
         var remove = new Button { Content = "Remove", Style = Ui.Res<Style>("DangerButton") };
         remove.Click += (_, _) => RemoveMany(parts);
-        foreach (var b in new[] { spreadAcross, spreadDown, sameW, sameH, lockAll, duplicate, copy, remove }) Add(b);
+        bool oneGroup = parts[0].Group is { } g && parts.All(p => p.Group == g) && (_w.Parts ?? new()).Count(p => p.Group == g) == parts.Count;
+        var group = oneGroup ? Ui.LabeledButton("I.Group", "Ungroup", UngroupPicked) : Ui.LabeledButton("I.Group", "Group", GroupPicked);
+        group.ToolTip = oneGroup ? "Parts move and get picked on their own again (Ctrl+Shift+G)" : "Clicking one picks them all, and they move together (Ctrl+G)";
+        var mirror = Ui.LabeledButton("I.Mirror", "Mirror", () => MirrorInPlace(parts));
+        mirror.ToolTip = "Flips the picked parts left to right, looks included";
+        mirror.IsEnabled = free.Count > 0;
+        var mirrorCopy = Ui.LabeledButton("I.Mirror", "Mirrored copy", () => MirroredCopy(parts));
+        mirrorCopy.ToolTip = "Flipped copies on the other side of the widget";
+        foreach (var b in new[] { group, spreadAcross, spreadDown, sameW, sameH, mirror, mirrorCopy, lockAll, duplicate, copy, remove }) Add(b);
         _inspector.Children.Add(buttons);
         var hint = Ui.Text("Shift-click or Ctrl-click a part to add or drop it; drag on an empty spot to box-select.", "Caption");
         hint.TextWrapping = TextWrapping.Wrap;
@@ -393,14 +412,16 @@ internal sealed partial class WidgetCreatorWindow
 
     private string Problem(HudWidgetConfig part)
     {
-        if (HudCatalog.Find(part.Kind) is { } def && (part.W * _w.W < def.MinW - 0.5 || part.H * _w.H < def.MinH - 0.5)) return "Too small to draw";
+        if (!part.Cropped && HudCatalog.Find(part.Kind) is { } def && (part.W * _w.W < def.MinW - 0.5 || part.H * _w.H < def.MinH - 0.5)) return "Too small to draw";
         if (part.X < -0.001 || part.Y < -0.001 || part.X + part.W > 1.001 || part.Y + part.H > 1.001) return "Doesn't fit";
         return "";
     }
 
-    private static string PartNote(HudWidgetConfig part)
+    private string PartNote(HudWidgetConfig part)
     {
         string tag = PartRules.Tag(part.ShowWhen);
+        if (part.Group is not null) tag = tag.Length > 0 ? $"Group {CreatorGroups.Number(_w.Parts ?? new(), part.Group)} · {tag}" : $"Group {CreatorGroups.Number(_w.Parts ?? new(), part.Group)}";
+        if (CustomPages.Count(_w) > 1 && part.Page > 0) tag = tag.Length > 0 ? CustomPages.Name(_w, part.Page - 1) + " · " + tag : CustomPages.Name(_w, part.Page - 1);
         string extra = part.Kind is "el.text" or "el.title" ? part.Name ?? "" : part.Kind == "el.value" && part.Options.TryGetValue("src", out var src) ? HudElements.Source(src).Label : "";
         return tag.Length > 0 && extra.Length > 0 ? extra + " · " + tag : tag + extra;
     }
@@ -438,6 +459,26 @@ internal sealed partial class WidgetCreatorWindow
         dock.Children.Add(control);
         dock.Children.Add(text);
         return dock;
+    }
+
+    private void CreatorFieldRows(HudWidgetConfig part, CreatorField field)
+    {
+        var box = new TextBox { Text = CreatorFields.Value(part, field), MaxLength = field.MaxLength, Width = 200 };
+        System.Windows.Automation.AutomationProperties.SetName(box, field.Label);
+        box.GotKeyboardFocus += (_, _) => Remember();
+        box.TextChanged += (_, _) =>
+        {
+            part.Options[field.Key] = box.Text;
+            Draw();
+        };
+        _inspector.Children.Add(Field(field.Label, box));
+        if (field.Help is { } help)
+        {
+            var note = Ui.Text(help, "Caption");
+            note.TextWrapping = TextWrapping.Wrap;
+            note.Margin = new Thickness(0, 0, 0, 4);
+            _inspector.Children.Add(note);
+        }
     }
 
 

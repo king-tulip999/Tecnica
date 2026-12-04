@@ -14,7 +14,7 @@ namespace Core.Views.Pages;
 
 internal sealed partial class RaceHudWidgets
 {
-    private const double WellPad = 8, WellMinHeight = 160, PreviewShare = 1.2, SettingsMin = 470, StackBelowWidth = 820;
+    private const double WellPad = 8, NoteRoom = 22, WellMinHeight = 160, PreviewShare = 1.2, SettingsMin = 470, StackBelowWidth = 820;
 
     internal readonly record struct PanelTarget(string? SettingId, string? Key, string? Id, string? Tab = null);
 
@@ -23,9 +23,6 @@ internal sealed partial class RaceHudWidgets
     private sealed record EditorTab(string Title, IReadOnlyList<EditorGroup> Groups);
 
     private Grid? _well;
-    private Border? _previewSource;
-    private Button? _previewPause;
-    private static bool _previewActualSize, _previewPaused;
     private Grid? _previewHost;
     private ScrollViewer? _pageScroll;
     private readonly TranslateTransform _previewFollow = new();
@@ -34,12 +31,14 @@ internal sealed partial class RaceHudWidgets
     private StackPanel? _tabBody;
     private Border? _settings;
     private Border? _tabStrip;
+    private Border _tabHost = new();
     private List<EditorTab> _tabs = new();
     private (string? Setting, (string Key, string Id)? Item) _pin;
     private readonly List<(FrameworkElement Head, List<FrameworkElement> Rows)> _groupHeads = new();
 
     private FrameworkElement Editor(HudWidgetConfig w, HudWidgetDef def)
     {
+        _tabHost = new Border { Margin = new Thickness(0, 0, 0, Ui.PanelSpacing) };
         var preview = PreviewCard(w, def);
         var settings = SettingsColumn(w, def);
         var grid = new Grid();
@@ -51,7 +50,12 @@ internal sealed partial class RaceHudWidgets
         grid.ColumnDefinitions.Add(previewColumn);
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetColumnSpan(_tabHost, 3);
         Grid.SetColumn(preview, 2);
+        Grid.SetRow(preview, 1);
+        Grid.SetRow(settings, 1);
+        grid.Children.Add(_tabHost);
         grid.Children.Add(settings);
         grid.Children.Add(preview);
         bool stacked = false;
@@ -64,8 +68,8 @@ internal sealed partial class RaceHudWidgets
             gapColumn.Width = new GridLength(stack ? 0 : Ui.PanelSpacing);
             previewColumn.Width = stack ? new GridLength(0) : new GridLength(PreviewShare, GridUnitType.Star);
             Grid.SetColumn(preview, stack ? 0 : 2);
-            Grid.SetRow(preview, stack ? 0 : 0);
-            Grid.SetRow(settings, stack ? 1 : 0);
+            Grid.SetRow(preview, 1);
+            Grid.SetRow(settings, stack ? 2 : 1);
             settings.Margin = new Thickness(0, stack ? Ui.PanelSpacing : 0, 0, 0);
         };
         return grid;
@@ -77,6 +81,7 @@ internal sealed partial class RaceHudWidgets
         {
             Def = def, W = w, Frame = _section.Preview.Race.Frame, KnownClasses = S.KnownClasses,
             Set = values => SetValues(w, def, values), Rebuild = Fill, Pictures = (id, choices) => Pictures(w, def, id, choices),
+            Overlay = S, OverlayChanged = () => { Changed(); if (_preview is not null) DrawPreview(w); },
         };
         _preview = new LiveImage { Stretch = Stretch.None, RenderTransform = _previewNudge };
         RenderOptions.SetBitmapScalingMode(_preview, BitmapScalingMode.NearestNeighbor);
@@ -91,9 +96,10 @@ internal sealed partial class RaceHudWidgets
         };
         _previewHost = previewHost;
         if (!IsCustom(w)) HookPreviewDrag(previewHost, w);
+        _previewNote = TextFit.TipWhenTrimmed(new TextBlock { Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(WellPad, 0, WellPad, 0) });
         var scroll = new ScrollViewer
         {
-            Content = previewHost, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = new StackPanel { Children = { previewHost, _previewNote } }, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalAlignment = VerticalAlignment.Top, Focusable = false, RenderTransform = _previewFollow,
         };
         _well = new Grid { ClipToBounds = true, MinHeight = WellMinHeight, Children = { scroll } };
@@ -108,7 +114,6 @@ internal sealed partial class RaceHudWidgets
         _well.Background = Brushes.Transparent;
 
         var title = new TextBlock { Text = "Preview", Style = Ui.Res<Style>("H3"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
-        _previewNote = TextFit.TipWhenTrimmed(new TextBlock { Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right, Margin = new Thickness(10, 0, 0, 0) });
         _previewHidden = Ui.IconText("I.EyeOff", new TextBlock { Text = "Hidden in game", Style = Ui.Res<Style>("Caption") }, "TextMuted");
         _previewHidden.VerticalAlignment = VerticalAlignment.Center;
         _previewHidden.Margin = new Thickness(0, 0, 10, 0);
@@ -127,33 +132,7 @@ internal sealed partial class RaceHudWidgets
         }
         head.Children.Add(_previewHidden);
         head.Children.Add(new FrameworkElement());
-        _previewSource = Ui.Chip("Sample data", "SlateSoft", "SlateDeep");
-        _previewSource.Margin = new Thickness(0, 0, 8, 0);
-        _previewSource.VerticalAlignment = VerticalAlignment.Center;
-        var zoom = Ui.Segmented(new[] { "Fit", "100%" }, _previewActualSize ? 1 : 0, i =>
-        {
-            _previewActualSize = i == 1;
-            DrawPreview(w);
-        }, "hudpreviewzoom");
-        zoom.VerticalAlignment = VerticalAlignment.Center;
-        zoom.Margin = new Thickness(4, 0, 0, 0);
-        zoom.ToolTip = "Fit the preview to this panel, or show it at the size it's drawn in game";
-        var pause = Ui.IconButton(_previewPaused ? "I.Play" : "I.Pause", _previewPaused ? "Play the sample race" : "Pause the sample race", () => { }, "QuietIconButton");
-        pause.VerticalAlignment = VerticalAlignment.Center;
-        pause.Margin = new Thickness(6, 0, 0, 0);
-        pause.Click += (_, _) =>
-        {
-            _previewPaused = !_previewPaused;
-            pause.Content = new Icon { Data = Ui.Res<Geometry>(_previewPaused ? "I.Play" : "I.Pause"), Width = 13, Height = 13 };
-            pause.ToolTip = _previewPaused ? "Play the sample race" : "Pause the sample race";
-            System.Windows.Automation.AutomationProperties.SetName(pause, (string)pause.ToolTip);
-        };
-        _previewPause = pause;
-        var toolButtons = new StackPanel { Orientation = Orientation.Horizontal, Children = { _previewSource, zoom, pause } };
-        DockPanel.SetDock(toolButtons, Dock.Left);
-        var tools = new DockPanel { Margin = new Thickness(0, 8, 0, 0), LastChildFill = true, Children = { toolButtons, _previewNote } };
-        var heading = new StackPanel { Children = { head, tools } };
-        var headBar = new Tile { Style = Ui.Res<Style>("Inset"), Padding = new Thickness(14, 10, 10, 10), Child = heading, Margin = new Thickness(0, 0, 0, Ui.PanelSpacing) };
+        var headBar = new Tile { Style = Ui.Res<Style>("Inset"), Padding = new Thickness(14, 10, 10, 10), Child = head, Margin = new Thickness(0, 0, 0, Ui.PanelSpacing) };
 
         var body = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(headBar, Dock.Top);
@@ -182,16 +161,16 @@ internal sealed partial class RaceHudWidgets
         _tabs = Tabs(w, def);
         int index = Math.Max(0, _tabs.FindIndex(t => t.Title == _tab));
         _tab = _tabs[index].Title;
-        _tabBody = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        _tabBody = new StackPanel();
         _tabStrip = Ui.PageTabs(_tabs.Select(t => t.Title).ToList(), index, i =>
         {
             _tab = _tabs[i].Title;
             ShowTab();
             if (Motion.Flourish && _tabBody is { } shown) Motion.FadeIn(shown);
         }, "hudtab", compact: true);
-        _tabStrip.HorizontalAlignment = HorizontalAlignment.Stretch;
-        _tabStrip.Margin = new Thickness(0, 0, 10, 0);
-        _settings!.Child = new StackPanel { Children = { _tabStrip, _tabBody } };
+        _tabStrip.HorizontalAlignment = HorizontalAlignment.Left;
+        _tabHost.Child = _tabStrip;
+        _settings!.Child = _tabBody;
         ShowTab();
     }
 
@@ -236,14 +215,15 @@ internal sealed partial class RaceHudWidgets
         return tabs.OrderBy(t => TabRank(t.Title)).ToList();
     }
 
-    private static int TabRank(string title) => title switch
+    private static double TabRank(string title) => title switch
     {
         PartsTab => -1,
         "Display" => 0,
-        "Visibility" => 1,
         "Bars" => 3,
         "Sections" => 4,
-        "Placement" => 5,
+        StyleTab => 6,
+        "Visibility" => 7,
+        "Placement" => 8,
         _ => 2,
     };
 
@@ -275,13 +255,13 @@ internal sealed partial class RaceHudWidgets
         if (_pageScroll is not null && _well.IsVisible && _pageScroll.IsAncestorOf(_well))
         {
             double above = -_well.TranslatePoint(new Point(0, 0), _pageScroll).Y;
-            double room = _well.ActualHeight - WellPad * 2 - _laidHeight * _previewScale;
+            double room = _well.ActualHeight - WellPad * 2 - NoteRoom - _laidHeight * _previewScale;
             shift = Math.Round(Math.Clamp(above, 0, Math.Max(0, room)));
         }
         if (Math.Abs(_previewFollow.Y - shift) > 0.1) _previewFollow.Y = shift;
     }
 
-    private double WellHeight() => Math.Max(WellMinHeight, Math.Ceiling(_laidHeight * _previewScale + WellPad * 2));
+    private double WellHeight() => Math.Max(WellMinHeight, Math.Ceiling(_laidHeight * _previewScale + WellPad * 2 + NoteRoom));
 
     private void ClosePanel()
     {

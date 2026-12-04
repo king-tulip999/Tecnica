@@ -37,7 +37,7 @@ internal static class SettingsIndex
     public static IReadOnlyList<SearchEntry> All => _forApp ??= Entries.Where(e => e.Anchor is null || Fits(e.Anchor)).ToArray();
 
     private static bool Fits(string anchor) =>
-        (AppIdentity.IsVelocita || !VelocitaOnly.Contains(anchor)) && (AppIdentity.IsTecnica || !TecnicaOnly.Contains(anchor)) && (AppIdentity.IsGraphica || !GraphicaOnly.Contains(anchor)) && !(AppIdentity.IsGraphica && anchor == "settings.app-look");
+        (AppIdentity.IsVelocita || !VelocitaOnly.Contains(anchor)) && (AppIdentity.IsTecnica || !TecnicaOnly.Contains(anchor)) && (AppIdentity.IsGraphica || !GraphicaOnly.Contains(anchor));
 
     private static SearchEntry[]? _forApp;
 
@@ -77,6 +77,7 @@ internal static class SettingsIndex
         new("iRacing Overlay layouts", "Layouts of widgets that switch by car or class; arrange them on screen.", "iRacing Overlay", "hud", Pages.RaceHudSection.LayoutsAnchor, "hud layout race qualifying practice endurance multiclass arrange move resize scale snap grid class car auto switch"),
         new("iRacing Overlay alerts", "Fuel, pit speed, traffic, flags, incidents and best-lap alerts in groups you can fold and arrange, with thresholds and cooldowns.", "iRacing Overlay", "hud", Pages.RaceHudSection.AlertsAnchor, "alerts notifications fuel low pit limiter speeding blue flag yellow incident limit personal best groups arrange"),
         new("iRacing Overlay look", "Colors, font, background, corners and outline of the overlay; its keybinds.", "iRacing Overlay", "hud", Pages.RaceHudSection.SettingsAnchor, "hud look appearance colors colours theme custom palette font typeface text background transparency opacity corners outline keybinds hotkeys hud settings"),
+        new("iRacing Overlay readability and motion", "Bigger text, color-blind colors, animation feel, calm mode, accent by class and team colors for every widget.", "iRacing Overlay", "hud", Pages.RaceHudSection.SettingsAnchor, "readability bigger bold text color blind colorblind blue orange animation feel smooth snappy bouncy calm flashing blink accent class team paint colors"),
         new("Fuel formulas", "How the overlay works out fuel per lap, laps to go, fuel to the flag, stops and the pit window, with the numbers now.", "iRacing Overlay", "hud", Pages.RaceHudSection.FuelAnchor, "fuel formula calculation per lap laps to go stops pit window estimate maths math"),
         new("FOV calculator", "Field of view for single or triple screens.", "Sim Racing Tools", "simracing", "simracing.fov", "fov triple angle curved bezel"),
         new("Compare FOV setups", "Overlay other screen setups on your rig: top-down view and numbers side by side; switch which one you're editing.", "Sim Racing Tools", "simracing", "simracing.compare", "compare triple 27 32 fov setups active edit"),
@@ -117,7 +118,6 @@ internal static class SettingsIndex
         new("Open on", $"The page {AppIdentity.Name} opens on when it starts.", "Settings", "settings", "settings.startpage", "start page startup page default page home first page open last page used"),
         new("Keep on top", "Keep the window above other windows.", "Settings", "settings", "settings.ontop", "always on top pin topmost float"),
         new("Ask before quitting", "Offer to undo the session's design changes when quitting.", "Settings", "settings", "settings.quitask", "quit close prompt ask keep changes undo session autosave"),
-        new("Look", "Terminal or Classic (rounded panels and the corner glow, from before the terminal look).", "Settings", "settings", "settings.app-look", "look classic terminal old previous rounded glow style"),
         new("Theme", $"{AppIdentity.Name} (the glow theme, with its accent), Custom, color sets (Pastel, Neon, Night, High contrast…), Teams (F1, WEC, IMSA, GT World Challenge, NLS, IndyCar, NASCAR, rally, classics) and GRR; animations.", "Settings", "settings", "settings.theme", "glow tecnica velocita soft 2048 vanilla custom oled pastel dark mode black color animation appearance grr teams team f1 formula wec imsa nascar indycar rally gt world challenge nls nurburgring livery conditions night wet fog dawn floodlights high contrast colorblind accessible accent colour highlight pink violet purple blue cyan teal mint lime palette search"),
         new("Hardware access", "Admin rights and sensor driver status.", "Settings", "settings", "settings.access", "admin driver"),
         new("GRR League page", "Show or hide the GRR League page in the title bar.", "Settings", "settings", "settings.grr", "grr league page show hide standings schedule results"),

@@ -70,6 +70,16 @@ internal class OverlayWindow : Form
 
     public Graphics Surface(Size size) => _surface.Ensure(size);
 
+    public Bitmap? SurfaceBitmap => _surface.Bitmap;
+
+    public bool SameAsShown()
+    {
+        if (_surface.Graphics is not { } graphics) return false;
+        graphics.Flush(System.Drawing.Drawing2D.FlushIntention.Sync);
+        var size = _surface.Size;
+        return _guard.SamePixels(_surface.Bits, size.Width * size.Height * 4);
+    }
+
     public void ReleaseSurface()
     {
         _surface.Dispose();

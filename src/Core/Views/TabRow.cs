@@ -102,6 +102,11 @@ internal sealed class TabRow : Panel, IFrameStep
         foreach (UIElement child in InternalChildren)
         {
             double w = child.DesiredSize.Width;
+            if (rows[^1].Count > 0 && x + w > limit + 0.5)
+            {
+                rows.Add(new());
+                x = 0;
+            }
             rows[^1].Add(child);
             x += w;
         }

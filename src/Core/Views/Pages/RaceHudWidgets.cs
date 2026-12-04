@@ -64,6 +64,7 @@ internal sealed partial class RaceHudWidgets
         StopPreview();
         _painter.ReleaseText();
         _picturePainter.ReleaseText();
+        _probe.ReleaseText();
         _previewBitmap?.Dispose();
         _previewBitmap = null;
         _pictureBitmap?.Dispose();
@@ -255,7 +256,6 @@ internal sealed partial class RaceHudWidgets
         if (Environment.TickCount64 - _heartbeat > 800 || !Root.IsLoaded) { StopPreview(); return; }
         if (_dragging) return;
         if (_preview is null || Selected() is not { } w) return;
-        if (_previewPaused && _section.Preview.Race.Frame.Simulated) return;
         _section.Preview.Advance(Host);
         DrawPreview(w);
     }
@@ -271,7 +271,6 @@ internal sealed partial class RaceHudWidgets
         _pin = (null, null);
         _laidSize = default;
         _previewHidden = null;
-        _sourceShown = null;
         _previewHighlight = null;
         _pickedCard = null;
         _context = null;
@@ -322,18 +321,25 @@ internal sealed partial class RaceHudWidgets
 
     private PanelTarget? _pendingTarget;
 
-    private const string LookTab = "Visibility", WhenTab = "Visibility", PlacementTab = "Placement";
+    private const string LookTab = StyleTab, WhenTab = "Visibility", PlacementTab = "Placement";
 
     private const double ComboWidth = 194;
 
     private List<(string Tab, string Title, Func<List<FrameworkElement>> Rows)> CommonGroups(HudWidgetConfig w, HudWidgetDef def)
     {
         var groups = new List<(string Tab, string Title, Func<List<FrameworkElement>> Rows)>();
-        groups.Add((LookTab, "Panel and refresh rate", () => LookRows(w, def)));
+        AddStyleGroups(groups, w);
         groups.Add((WhenTab, "Visibility", () => WhenRows(w, def)));
+        groups.Add((WhenTab, "Focus keybind", () => FocusRows(w)));
+        groups.Add((WhenTab, "Refresh rate", () => LookRows(w, def)));
         groups.Add((WhenTab, "VR", () => VrRows(w)));
+        groups.Add(("Style", "Motion", () => MotionRows(w)));
+        groups.Add(("Style", "Dim when idle", () => IdleRows(w)));
+        groups.Add(("Style", "Color rules", () => RuleRows(w)));
+        if (HasUnits(def)) groups.Add(("Style", "Units", () => UnitRows(w, def)));
         if (AppIdentity.SimHub) return groups;
         groups.Add((PlacementTab, "Placement", () => PlaceRows(w)));
+        groups.Add((PlacementTab, "Move together", () => ScreenGroupRows(w)));
         groups.Add((PlacementTab, "Browser source", () => BrowserSourceRows(w)));
         return groups;
     }
@@ -398,20 +404,6 @@ internal sealed partial class RaceHudWidgets
     private List<FrameworkElement> LookRows(HudWidgetConfig w, HudWidgetDef def)
     {
         var look = new List<FrameworkElement>();
-        if (w.Opacity < 100)
-            look.Add(SettingRows.Row("Opacity", null, true, Ui.SliderWithValue(20, 100, w.Opacity, "{0:0}%", v => { w.Opacity = (int)v; Changed(); if (_preview is not null) DrawPreview(w); }, ComboWidth - 42, 5)));
-        var background = Ui.SliderWithValue(0, 100, w.Background ?? S.Appearance.Background, "{0:0}%", v => { w.Background = (int)v; Changed(); if (_preview is not null) DrawPreview(w); }, ComboWidth - 42, 5);
-        var backgroundRow = SettingRows.Row("Background opacity", null, true, background);
-        backgroundRow.Visibility = w.Background is not null ? Visibility.Visible : Visibility.Collapsed;
-        var own = Ui.Switch(w.Background is not null, on =>
-        {
-            w.Background = on ? S.Appearance.Background : null;
-            backgroundRow.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-            Changed();
-            if (_preview is not null) DrawPreview(w);
-        });
-        look.Add(SettingRows.Row("Custom background", "Off: uses the background opacity from Overlay settings.", true, own));
-        look.Add(backgroundRow);
         var rates = new[] { 0, 1, 2, 5, 10, 15, 20, 30, 60 }.Select(r => new Choice(r.ToString(), r == 0 ? def.MovingHz > 0 ? $"Default ({def.DefaultHz} per second, {def.MovingHz} while it moves)" : $"Default ({def.DefaultHz} per second)" : $"{r} per second"));
         look.Add(SettingRows.Row("Refresh rate", null, true, Ui.Combo(rates, w.UpdateHz.ToString(), c => { w.UpdateHz = int.Parse(c.Id!); Changed(); }, ComboWidth)));
         return look;
@@ -1159,8 +1151,8 @@ internal sealed partial class RaceHudWidgets
         {
             double room = _well is { ActualWidth: > 40 } well ? well.ActualWidth - WellPad * 2 - 4 : 560;
             var laid = host.ScreenSizeOf(w, race);
-            double tall = _pageScroll is { ViewportHeight: > 200 } page ? page.ViewportHeight - WellPad * 2 - 80 : double.PositiveInfinity;
-            float scale = _previewActualSize ? 1f : (float)Math.Clamp(Math.Min(room / Math.Max(1, laid.Width), tall / Math.Max(1, laid.Height)), MinPreviewScale, MaxPreviewScale);
+            double tall = _pageScroll is { ViewportHeight: > 200 } page ? page.ViewportHeight - WellPad * 2 - NoteRoom - 80 : double.PositiveInfinity;
+            float scale = (float)Math.Clamp(Math.Min(room / Math.Max(1, laid.Width), tall / Math.Max(1, laid.Height)), MinPreviewScale, MaxPreviewScale);
             AlignPreview();
             double k = _previewPixels;
             host.RenderPreview(w, race, _painter, (float)(scale * k), ref _previewBitmap);
@@ -1175,8 +1167,7 @@ internal sealed partial class RaceHudWidgets
             _preview.Opacity = w.Opacity / 100.0;
             _preview.Width = bitmap.Width / k;
             _preview.Height = bitmap.Height / k;
-            string note = $"{laid.Width:0} × {laid.Height:0} px · shown at {scale * 100:0}%";
-            ShowPreviewSource(race.Frame.Simulated);
+            string note = $"{laid.Width:0} × {laid.Height:0} px";
             if (!TextCase.Plain(_previewNote!.Text).Equals(note, StringComparison.OrdinalIgnoreCase)) _previewNote.Text = note;
             DrawHighlight();
             float drawnWidth = (float)Math.Max(laid.Width, _preview.Width / scale), drawnHeight = (float)Math.Max(laid.Height, _preview.Height / scale);
@@ -1204,22 +1195,6 @@ internal sealed partial class RaceHudWidgets
         var data = bitmap.LockBits(new System.Drawing.Rectangle(0, 0, bitmap.Width, bitmap.Height), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
         try { return LivePixels.TryWrite(target, new Int32Rect(0, 0, bitmap.Width, bitmap.Height), data.Scan0, data.Stride * bitmap.Height, data.Stride); }
         finally { bitmap.UnlockBits(data); }
-    }
-
-    private bool? _sourceShown;
-
-    private void ShowPreviewSource(bool simulated)
-    {
-        if (_previewSource is null || _sourceShown == simulated) return;
-        _sourceShown = simulated;
-        _previewSource.SetResourceReference(Border.BackgroundProperty, simulated ? "SlateSoft" : "SageSoft");
-        _previewSource.SetResourceReference(Border.BorderBrushProperty, simulated ? "Slate" : "Sage");
-        if (_previewSource.Child is TextBlock text)
-        {
-            text.Text = simulated ? "Sample data" : "Live from iRacing";
-            text.SetResourceReference(TextBlock.ForegroundProperty, simulated ? "SlateDeep" : "SageDeep");
-        }
-        if (_previewPause is not null) _previewPause.Visibility = simulated ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void AlignPreview()
@@ -1545,7 +1520,8 @@ internal sealed partial class RaceHudWidgets
         var link = HudArrange.LinkOf(key);
         string? saved = link is { } l ? HudArrange.LinkedOrder(l, new HudOptions(def, w).Choice(l.Option), defaults) : w.Options.GetValueOrDefault(key);
         IReadOnlyList<string> order = arranged ? HudArrange.Order(saved, defaults) : new HudOptions(def, w).Columns(key);
-        var moved = HudItemDrag.Move(order, id, before, last);
+        bool mirrored = arranged && link is null && HudStyle.Of(w).Mirror && !HudItemDrag.Vertical(drawn);
+        var moved = mirrored ? Enumerable.Reverse(HudItemDrag.Move(order.Reverse().ToList(), id, before, null)).ToList() : HudItemDrag.Move(order, id, before, last);
         string value = string.Join(",", moved), now = string.Join(",", order);
         if (value == now) return;
         if (_lastSwap is { } swap && swap.Order == value && (at - swap.At).Length < SwapBackDistance) return;

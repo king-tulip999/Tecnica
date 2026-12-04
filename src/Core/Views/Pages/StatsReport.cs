@@ -186,10 +186,14 @@ internal static class StatsReport
         var wherePick = Ui.Combo(places, place, c => place = c.Id ?? "", 178);
         string carId = note?.Car is null && note is not null ? "any" : "this";
         var carPick = Ui.Combo(new[] { new Choice("this", r.Car), new Choice("any", "Any car") }, carId, c => carId = c.Id ?? "this", 178);
+        string tag = note?.Tag ?? "";
+        var tagPick = Ui.Combo(new[] { new Choice("", "None"), new Choice(TrackNote.Brake, "Braking"), new Choice(TrackNote.Lift, "Lift"), new Choice(TrackNote.Kerb, "Kerb"),
+            new Choice(TrackNote.Bump, "Bump"), new Choice(TrackNote.Gear, "Gear change") }, tag, c => tag = c.Id ?? "", 178);
         var box = new TextBox { Text = note?.Text ?? "", MaxLength = RaceHudSettings.NoteLength, Width = 300, TextWrapping = TextWrapping.Wrap, MinHeight = 56, AcceptsReturn = false, HorizontalAlignment = HorizontalAlignment.Left };
         var content = new StackPanel();
         if (names.HasTurns) content.Children.Add(Ui.FieldRow("Where", wherePick));
         content.Children.Add(Ui.FieldRow("Car", carPick));
+        content.Children.Add(Ui.FieldRow("Type", tagPick));
         content.Children.Add(Ui.FieldRow("Note", box));
         var error = new TextBlock();
         var buttons = Ui.DialogButtons(window, note is null ? "Add" : "Save", () =>
@@ -202,6 +206,7 @@ internal static class StatsReport
             target.Pct = place.Length > 0 ? double.Parse(place, CultureInfo.InvariantCulture) : null;
             target.Turn = target.Pct is { } at ? names.Where(at) : null;
             target.Text = box.Text;
+            target.Tag = tag.Length > 0 ? tag : null;
             target.Clean();
             if (note is null && hud.Notes.Count < RaceHudSettings.MaxNotes) hud.Notes.Add(target);
             return true;

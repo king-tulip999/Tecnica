@@ -37,7 +37,7 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
     private readonly Image _image = new() { Stretch = Stretch.Fill, SnapsToDevicePixels = true };
     private readonly Canvas _frames = new() { IsHitTestVisible = false };
     private readonly Canvas _board = new() { ClipToBounds = false, Background = Brushes.Transparent, Cursor = Cursors.Arrow };
-    private readonly Rectangle _gridLayer = new() { IsHitTestVisible = false };
+    private readonly Rectangle _gridLayer = new() { IsHitTestVisible = false, Opacity = 0.45 };
     private readonly Border _edge = new() { IsHitTestVisible = false };
     private readonly Grid _stage = new() { ClipToBounds = true };
     private readonly TextBlock _sizeNote = new();
@@ -108,7 +108,10 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
         _w = widget?.Copy() ?? NewWidget();
         _w.Parts ??= CustomWidget.Starter();
         _savedLook = Look(_w);
+        _pageKey = widget?.PageHotkey;
         _part = _w.Parts.FirstOrDefault()?.Id;
+        _grid = CreatorGrid.Known(S.CreatorGrid);
+        _gridShown = S.CreatorGridShown;
 
         Title = "Velocita · Widget creator";
         WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 38, ResizeBorderThickness = new Thickness(6), GlassFrameThickness = new Thickness(0), CornerRadius = ThemeManager.Round(0), UseAeroCaptionButtons = false });
@@ -235,16 +238,13 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
         _undo.Margin = new Thickness(12, 0, 0, 0);
         left.Children.Add(_undo);
         left.Children.Add(_redo);
-        var share = Ui.LabeledButton("I.Copy", "Share", Share);
-        share.ToolTip = "Copy a code for this widget that others can open";
-        share.Margin = Ui.AfterButton;
-        var open = Ui.LabeledButton("I.Download", "Open shared", () => _ = OpenShared());
-        open.ToolTip = "Open a widget from a share code";
-        open.Margin = new Thickness(0, 0, Ui.GroupGap, 0);
+        left.Children.Add(HistoryButton());
+        var share = ShareButton();
+        share.Margin = new Thickness(0, 0, Ui.GroupGap, 0);
         var cancel = new Button { Content = "Close", Margin = Ui.AfterButton };
         cancel.Click += (_, _) => Close();
         var save = Ui.LabeledButton("I.Check", "Save widget", Save, "PrimaryButton");
-        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { share, open, cancel, save } };
+        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { share, cancel, save } };
         var dock = new DockPanel { LastChildFill = false, Height = 52, Margin = new Thickness(14, 0, 14, 0) };
         DockPanel.SetDock(left, Dock.Left);
         DockPanel.SetDock(right, Dock.Right);
@@ -267,7 +267,9 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
         _search.Margin = new Thickness(0, 0, 0, 8);
         _search.TextChanged += (_, _) => BuildLibrary();
         var side = new StackPanel { Margin = new Thickness(14, 14, 14, 24) };
-        side.Children.Add(Ui.SubHeader("Parts", first: true));
+        side.Children.Add(Ui.SubHeader("Start from", first: true));
+        side.Children.Add(StartFrom());
+        side.Children.Add(Ui.SubHeader("Parts"));
         side.Children.Add(_search);
         side.Children.Add(_library);
         side.Children.Add(Ui.SubHeader("My widgets"));
@@ -307,22 +309,17 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
             Draw();
         }, 96);
         zoom.Margin = new Thickness(8, 0, 0, 0);
-        var grid = Ui.Combo(new[] { new Choice("0", "No grid"), new Choice("2", "Grid 2 px"), new Choice("4", "Grid 4 px"), new Choice("8", "Grid 8 px") }, "4", c =>
-        {
-            _grid = int.Parse(c.Id!, System.Globalization.CultureInfo.InvariantCulture);
-            Draw();
-        }, 112);
-        grid.Margin = new Thickness(8, 0, 0, 0);
+        var grid = GridControls();
         var situation = Ui.Combo(new[] { new Choice("race", "Racing"), new Choice("yellow", "Under yellow"), new Choice("pits", "In the pits"), new Choice("off", "Off track"), new Choice("garage", "In the garage") }, "race", c => _situation = c.Id ?? "race", 140);
         situation.ToolTip = "What the simulated race is doing";
         pause.Margin = new Thickness(8, 0, 0, 0);
-        var row = new WrapPanel { Margin = new Thickness(16, 12, 16, 0), Children = { situation, pause, zoom, grid } };
+        var row = new WrapPanel { Margin = new Thickness(16, 12, 16, 0), Children = { situation, PagePicker(), pause, zoom, grid } };
 
         _gridLayer.SetResourceReference(Shape.StrokeProperty, "Transparent");
         _edge.SetResourceReference(Border.BorderBrushProperty, "LineStrong");
         _edge.BorderThickness = Hairline.Edges();
-        _board.Children.Add(_gridLayer);
         _board.Children.Add(_image);
+        _board.Children.Add(_gridLayer);
         _board.Children.Add(_edge);
         _board.Children.Add(_frames);
         _board.HorizontalAlignment = HorizontalAlignment.Center;
@@ -458,6 +455,7 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
         double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
         try
         {
+            CustomPages.Editing(_w.Id, _editPage);
             host.RenderPreview(_w, _race.Race, _painter, (float)(_k * dpi), ref _bitmap);
             var bitmap = _bitmap!;
             if (_target is null || _target.PixelWidth != bitmap.Width || _target.PixelHeight != bitmap.Height)
@@ -482,7 +480,7 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
         DrawGrid();
         DrawBackdrop(width, height);
         DrawFrames();
-        string grid = _grid > 0 ? $" · grid {_grid} px" : "";
+        string grid = _grid > 0 ? $" · snap {_grid} px" : "";
         _sizeNote.Text = $"{_w.W:0} × {_w.H:0} px · {_k * 100:0}%{grid} · {(_w.Parts?.Count ?? 0)} of {HudWidgetConfig.MaxParts} parts";
     }
 
@@ -514,8 +512,9 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
 
     private void DrawGrid()
     {
-        double step = _grid * _k;
-        if (_grid <= 0 || step < 4)
+        int every = CreatorGrid.LineEvery(_grid, _k, 12);
+        double step = _grid * _k * every;
+        if (_grid <= 0 || !_gridShown || every <= 0)
         {
             _gridLayer.Fill = null;
             _gridFor = -1;
@@ -523,8 +522,13 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
         }
         if (Math.Abs(_gridFor - step) < 0.01) return;
         _gridFor = step;
-        var dot = new GeometryDrawing(Ui.Res<Brush>("GridLine"), null, new RectangleGeometry(new Rect(0, 0, 1, 1)));
-        _gridLayer.Fill = new DrawingBrush(dot) { TileMode = TileMode.Tile, Viewport = new Rect(0, 0, step, step), ViewportUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, step, step), ViewboxUnits = BrushMappingMode.Absolute };
+        var lines = new GeometryGroup();
+        lines.Children.Add(new RectangleGeometry(new Rect(0, 0, 1, step)));
+        lines.Children.Add(new RectangleGeometry(new Rect(0, 0, step, 1)));
+        var drawing = new DrawingGroup();
+        drawing.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, step, step))));
+        drawing.Children.Add(new GeometryDrawing(Ui.Res<Brush>("GridLine"), null, lines));
+        _gridLayer.Fill = new DrawingBrush(drawing) { TileMode = TileMode.Tile, Viewport = new Rect(0, 0, step, step), ViewportUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, step, step), ViewboxUnits = BrushMappingMode.Absolute };
     }
 
     private string _backdropFor = "";
@@ -566,8 +570,20 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
         _marquee.SetResourceReference(Shape.FillProperty, "AccentSoft");
         _frames.Children.Add(_marquee);
         if (_w.Parts is not { } parts) return;
+        foreach (var group in parts.Where(p => p.Group is not null && Here(p)).GroupBy(p => p.Group))
+        {
+            if (!group.All(p => _picks.Contains(p.Id))) continue;
+            var all = group.Select(BoxOf).Aggregate(Rect.Union);
+            all.Inflate(4, 4);
+            var outline = new Rectangle { Width = all.Width, Height = all.Height, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 5, 3 }, SnapsToDevicePixels = true };
+            outline.SetResourceReference(Shape.StrokeProperty, "Accent");
+            Canvas.SetLeft(outline, all.X);
+            Canvas.SetTop(outline, all.Y);
+            _frames.Children.Add(outline);
+        }
         foreach (var part in parts)
         {
+            if (!Here(part)) continue;
             var box = BoxOf(part);
             bool picked = _picks.Contains(part.Id);
             var frame = new Rectangle
@@ -633,7 +649,7 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
     {
         if (_w.Parts is not { } parts) return null;
         for (int i = parts.Count - 1; i >= 0; i--)
-            if (BoxOf(parts[i]).Contains(at)) return parts[i];
+            if (Here(parts[i]) && BoxOf(parts[i]).Contains(at)) return parts[i];
         return null;
     }
 
@@ -706,7 +722,7 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
             }
             if (!_picks.Contains(part.Id))
             {
-                _part = part.Id;
+                PickWithGroup(part);
                 Inspect();
                 DrawFrames();
             }
@@ -731,7 +747,7 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
                 var r = new Rect(from, e.GetPosition(_board));
                 if (r.Width > 3 || r.Height > 3)
                     foreach (var p in _w.Parts ?? new())
-                        if (!p.Hidden && r.IntersectsWith(BoxOf(p)) && !_picks.Contains(p.Id)) _picks.Add(p.Id);
+                        if (!p.Hidden && Here(p) && r.IntersectsWith(BoxOf(p)) && !_picks.Contains(p.Id)) _picks.Add(p.Id);
                 Inspect();
                 DrawFrames();
                 return;
@@ -811,7 +827,7 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
         var edges = new List<double> { 0, size };
         foreach (var p in _w.Parts ?? new())
         {
-            if (p == moving || p.Hidden) continue;
+            if (p == moving || p.Hidden || !Here(p)) continue;
             double start = (across ? p.X : p.Y) * size, end = start + (across ? p.W : p.H) * size;
             edges.Add(start);
             edges.Add(end);
@@ -850,13 +866,14 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
         if (ctrl && e.Key == Key.S) { e.Handled = true; Save(); return; }
         if (ctrl && e.Key == Key.V && !typing) { e.Handled = true; PasteClip(); return; }
         if (typing) return;
-        if (ctrl && e.Key == Key.A) { e.Handled = true; _picks.Clear(); _picks.AddRange((_w.Parts ?? new()).Where(p => !p.Hidden).Select(p => p.Id)); Inspect(); DrawFrames(); return; }
+        if (ctrl && e.Key == Key.A) { e.Handled = true; _picks.Clear(); _picks.AddRange((_w.Parts ?? new()).Where(p => !p.Hidden && Here(p)).Select(p => p.Id)); Inspect(); DrawFrames(); return; }
         if (e.Key == Key.Escape && _picks.Count > 0) { e.Handled = true; _picks.Clear(); Inspect(); DrawFrames(); return; }
         var picked = Selection();
         if (picked.Count == 0) return;
         if (ctrl && e.Key == Key.C) { e.Handled = true; CopyParts(picked); return; }
         if (ctrl && e.Key == Key.X) { e.Handled = true; CopyParts(picked); RemoveMany(picked); return; }
         if (ctrl && e.Key == Key.D) { e.Handled = true; Paste(picked); return; }
+        if (ctrl && e.Key == Key.G) { e.Handled = true; if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) UngroupPicked(); else GroupPicked(); return; }
         if (e.Key is Key.Delete or Key.Back) { e.Handled = true; RemoveMany(picked); return; }
         var free = picked.Where(p => !p.Locked).ToList();
         if (free.Count == 0) return;
@@ -904,16 +921,11 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
         Restored();
     }
 
-    private const string SharePrefix = "VW1.";
+    private const string SharePrefix = CreatorWidgetFile.SharePrefix;
 
     private void Share()
     {
-        var copy = _w.Copy();
-        copy.Hotkey = null;
-        var json = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(copy);
-        using var packed = new System.IO.MemoryStream();
-        using (var zip = new System.IO.Compression.BrotliStream(packed, System.IO.Compression.CompressionLevel.Optimal, true)) zip.Write(json);
-        string code = SharePrefix + Convert.ToBase64String(packed.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        string code = CreatorWidgetFile.Code(_w);
         try
         {
             Clipboard.SetText(code);
@@ -929,20 +941,7 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
     private static HudWidgetConfig? ReadShare(string text)
     {
         text = text.Trim();
-        if (!text.StartsWith(SharePrefix, StringComparison.Ordinal)) return null;
-        try
-        {
-            string b64 = text[SharePrefix.Length..].Replace('-', '+').Replace('_', '/');
-            b64 = b64.PadRight(b64.Length + (4 - b64.Length % 4) % 4, '=');
-            using var input = new System.IO.MemoryStream(Convert.FromBase64String(b64));
-            using var zip = new System.IO.Compression.BrotliStream(input, System.IO.Compression.CompressionMode.Decompress);
-            var w = System.Text.Json.JsonSerializer.Deserialize<HudWidgetConfig>(zip);
-            if (w is null || w.Kind != CustomWidget.Kind) return null;
-            w.Parts = (w.Parts ?? new()).Where(p => HudCatalog.Find(p.Kind) is not null).Take(HudWidgetConfig.MaxParts).ToList();
-            foreach (var p in w.Parts) p.Id = HudWidgetConfig.NewId(p.Kind);
-            return w;
-        }
-        catch { return null; }
+        return text.StartsWith(SharePrefix, StringComparison.Ordinal) ? CreatorWidgetFile.Read(text) : null;
     }
 
     private async Task OpenShared()
@@ -963,16 +962,7 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
             _app.Notify("That isn't a widget code", "Share codes start with " + SharePrefix + " and come from Share in the widget creator.", NoticeKind.Warning);
             return;
         }
-        Remember();
-        _w.Name = shared.Name;
-        _w.W = shared.W;
-        _w.H = shared.H;
-        _w.Background = shared.Background;
-        _w.Opacity = shared.Opacity;
-        _w.Parts = shared.Parts;
-        _part = null;
-        _name.Text = _w.Name ?? "";
-        Edited();
+        UseShared(shared);
     }
 
     private void FillMine()
@@ -1008,6 +998,7 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
         _w = widget.Copy();
         _w.Parts ??= new();
         _savedAs = widget.Id;
+        _pageKey = widget.PageHotkey;
         _savedLook = Look(_w);
         _undoStack.Clear();
         _redoStack.Clear();
@@ -1020,6 +1011,7 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
 
     private void Restored()
     {
+        SetEditPage(_editPage);
         if (_w.Parts?.All(p => p.Id != _part) != false) _part = _w.Parts?.FirstOrDefault()?.Id;
         _name.Text = _w.Name ?? "";
         SyncUndo();
@@ -1035,6 +1027,7 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
     private void Edited(bool inspect = true)
     {
         _w.Clamp();
+        SyncPagePicker();
         Draw();
         if (inspect) Inspect();
     }
@@ -1054,6 +1047,7 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
         if (pw >= 1 && ph >= 1 && parts.Count > 0) { pw = Math.Max(minW, 0.5); ph = Math.Max(minH, 0.5); }
         var (x, y) = FreeSpot(parts, pw, ph);
         var part = CustomWidget.Part(def.Kind, x, y, pw, ph);
+        if (CustomPages.Count(_w) > 1) part.Page = _editPage + 1;
         parts.Add(part);
         _part = part.Id;
         Edited();
@@ -1095,9 +1089,11 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
         }
         Remember();
         var pasted = new List<string>();
+        var copies = new List<HudWidgetConfig>();
         foreach (var from in source.ToList().Take(HudWidgetConfig.MaxParts - parts.Count))
         {
             var copy = from.Copy();
+            copies.Add(copy);
             copy.Id = HudWidgetConfig.NewId(copy.Kind);
             copy.Locked = false;
             copy.W = Math.Min(copy.W, 1);
@@ -1107,6 +1103,7 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
             parts.Add(copy);
             pasted.Add(copy.Id);
         }
+        CreatorGroups.Renumber(copies);
         if (pasted.Count == 1 && parts.FirstOrDefault(p => p.Id == pasted[0]) is { } one) Nudge(one);
         if (pasted.Count > 0)
         {
@@ -1133,7 +1130,7 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
             var mover = queue.Dequeue();
             foreach (var other in parts)
             {
-                if (fixedParts.Contains(other) || other.Hidden || other.Locked || Behind(other) || !Overlaps(mover, other)) continue;
+                if (fixedParts.Contains(other) || other.Hidden || other.Locked || Behind(other) || !Here(other) || !Overlaps(mover, other)) continue;
                 (double X, double Y)[] tries =
                 {
                     (mover.X + mover.W, other.Y), (mover.X - other.W, other.Y),
@@ -1195,6 +1192,7 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
             saved.Y = old.Y;
             saved.Anchor = old.Anchor;
             saved.Monitor = old.Monitor;
+            saved.Hotkey = old.Hotkey;
             layout.Widgets[at] = saved;
         }
         else
@@ -1206,9 +1204,11 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
             HudGeometry.Store(saved, rect, monitor);
             layout.Widgets.Add(saved);
         }
+        saved.PageHotkey = CustomPages.Count(saved) > 1 ? _pageKey : null;
         _savedAs = saved.Id;
         _savedLook = Look(_w);
         FillMine();
+        _app.Hotkeys.RegisterAll();
         if (Host is { } host) host.SettingsChanged(); else _app.Save();
         _saved(saved.Id);
         _app.Notify("Widget saved", $"{_w.Name ?? "Your widget"} is in the {layout.Name} layout.", NoticeKind.Success);
@@ -1261,6 +1261,67 @@ internal sealed partial class WidgetCreatorWindow : Window, IModalHost
         w.DrawFrames();
         await Task.Delay(500);
         ScreenshotRunner.CaptureWindow(w, System.IO.Path.Combine(folder, "widget-creator-multi.png"));
+        if (w.Selection() is { Count: > 1 } grouped)
+        {
+            CreatorGroups.Join(grouped);
+            w.Edited();
+            w.DrawFrames();
+            await Task.Delay(400);
+            ScreenshotRunner.CaptureWindow(w, System.IO.Path.Combine(folder, "widget-creator-group.png"));
+        }
+        w.Replace(CustomTemplates.All.First(t => t.Id == "endurance").Make());
+        _partLookOpen = _colorOpen = _motionOpen = _pagesOpen = _widgetLookOpen = _paintOpen = true;
+        w._picks.Clear();
+        w._part = w._w.Parts?.FirstOrDefault()?.Id;
+        if (w.Picked() is { } first)
+        {
+            first.Fill = "gradient";
+            first.Clip = "hexagon";
+            first.ColorWhen = "track";
+            first.ColorOn = "border";
+            first.Animate = "pulse";
+        }
+        w.Edited();
+        w.DrawFrames();
+        await Task.Delay(500);
+        if (w._inspector.Parent is ScrollViewer effects)
+        {
+            effects.ScrollToVerticalOffset(520);
+            await Task.Delay(300);
+            ScreenshotRunner.CaptureWindow(w, System.IO.Path.Combine(folder, "widget-creator-effects.png"));
+            effects.ScrollToEnd();
+            await Task.Delay(300);
+            ScreenshotRunner.CaptureWindow(w, System.IO.Path.Combine(folder, "widget-creator-pages.png"));
+        }
+        _partLookOpen = _colorOpen = _motionOpen = _pagesOpen = _widgetLookOpen = _paintOpen = false;
+        var gallery = w.OpenGallery();
+        await Task.Delay(800);
+        ScreenshotRunner.CaptureWindow(w, System.IO.Path.Combine(folder, "widget-creator-gallery.png"));
+        w.CloseModal(false);
+        await gallery;
+        foreach (var (kind, file, options) in new (string, string, Dictionary<string, string>)[]
+        {
+            ("el.text", "widget-creator-text.png", new() { ["units"] = "false" }),
+            ("el.image", "widget-creator-picture.png", new() { ["swap"] = "value", ["swaps"] = "3" }),
+            ("el.bar", "widget-creator-bar.png", new()),
+        })
+        {
+            w.Replace(CustomTemplates.All.First(t => t.Id == "gt3").Make());
+            var part = CustomWidget.Part(kind, 0.3, 0.3, 0.4, 0.4, options);
+            if (kind == "el.text") part.Name = "Fuel {fuel} L, {fuelLaps:1} laps";
+            w._w.Parts!.Add(part);
+            w._part = part.Id;
+            w.Edited();
+            w.DrawFrames();
+            await Task.Delay(400);
+            if (w._inspector.Parent is ScrollViewer scroller)
+            {
+                scroller.ScrollToVerticalOffset(kind == "el.text" ? 0 : 380);
+                await Task.Delay(300);
+            }
+            ScreenshotRunner.CaptureWindow(w, System.IO.Path.Combine(folder, file));
+        }
+        w._closing = true;
         w.Close();
     }
 

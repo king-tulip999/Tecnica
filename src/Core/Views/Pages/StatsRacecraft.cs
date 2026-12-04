@@ -146,7 +146,15 @@ internal static class StatsRacecraft
             rest.SetResourceReference(TextElement.ForegroundProperty, extraTone ?? "TextMuted");
             figure.Inlines.Add(rest);
         }
+        figure.TextWrapping = TextWrapping.Wrap;
+        figure.TextAlignment = TextAlignment.Right;
         var line = new DockPanel();
+        line.SizeChanged += (_, e) =>
+        {
+            double word = label.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => TextFit.Width(name, w)).DefaultIfEmpty(0).Max() + 2;
+            double room = Math.Max(0, e.NewSize.Width - word - figure.Margin.Left - figure.Margin.Right);
+            if (Math.Abs(figure.MaxWidth - room) > 0.5) figure.MaxWidth = room;
+        };
         DockPanel.SetDock(figure, Dock.Right);
         line.Children.Add(figure);
         line.Children.Add(name);
