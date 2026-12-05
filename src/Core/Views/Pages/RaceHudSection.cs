@@ -327,12 +327,14 @@ internal sealed partial class RaceHudSection : StackPanel, IScreenshotStates, IH
         }
     }
 
-    private static Tile Group(string title, string? caption, params UIElement[] rows)
+    private static Tile Group(string title, string? caption, params UIElement[] rows) => Group(title, caption, false, rows);
+
+    private static Tile Group(string title, string? caption, bool fillRows, params UIElement[] rows)
     {
         var stack = new StackPanel();
         stack.Children.Add(Ui.Text(title, "H3"));
         if (caption is not null) stack.Children.Add(Caption(caption, 2));
-        var body = new SettingsFlow { Margin = new Thickness(0, 6, 0, 0), MaxColumns = 2 };
+        var body = new SettingsFlow { Margin = new Thickness(0, 6, 0, 0), MaxColumns = 2, FillRows = fillRows, ShareControlLane = !fillRows };
         foreach (var r in rows) body.Children.Add(r);
         stack.Children.Add(body);
         return new Tile { Style = Ui.Res<Style>("Card"), Margin = new Thickness(0, 0, 0, Ui.PanelSpacing), Child = stack };
@@ -763,11 +765,13 @@ internal sealed partial class RaceHudSection : StackPanel, IScreenshotStates, IH
             Ui.SettingRow(label, help, Ui.SliderWithValue(-max * 100, max * 100, Math.Round(metres * 100), v => $"{v:0} {Units.Cm}", v => { set(v / 100); S.ClampVrShift(); changed(); Host()?.SettingsChanged(save: false); }, 190, 1));
         string adjustKey = Core.Hotkeys.Hotkey.Display(S.VrAdjustHotkey);
         var headsets = Group("VR headsets", null,
-            Ui.SettingRow("VR widgets", AppIdentity.SimHub
-                ? "Widgets set to show in VR appear in SteamVR and in iRacing through OpenXR, drawn by this plugin, not as SimHub overlays. Each widget's spot is on its page. Turn this on in only one of Velocita and Velocita for SimHub."
-                : "Widgets set to show in VR appear in SteamVR and in iRacing through OpenXR. Each widget's spot is on its page.", toggle),
-            Ui.SettingRow("Brightness", "Dims every VR widget, for night races. See-through parts stay the same.",
-                Ui.SliderWithValue(RaceHudSettings.MinVrBrightness, 100, S.VrBrightness, "{0:0}%", v => { S.VrBrightness = (int)v; changed(); Host()?.SettingsChanged(save: false); }, 190, 5)),
+            Ui.SettingRow("VR widgets", AppIdentity.SimHub ? "Turn this on in only one of Velocita and Velocita for SimHub." : null, toggle,
+                more: AppIdentity.SimHub
+                    ? "Widgets set to show in VR appear in SteamVR and in iRacing through OpenXR, drawn by this plugin, not as SimHub overlays. Each widget's spot is on its page."
+                    : "Widgets set to show in VR appear in SteamVR and in iRacing through OpenXR. Each widget's spot is on its page."),
+            Ui.SettingRow("Brightness", null,
+                Ui.SliderWithValue(RaceHudSettings.MinVrBrightness, 100, S.VrBrightness, "{0:0}%", v => { S.VrBrightness = (int)v; changed(); Host()?.SettingsChanged(save: false); }, 190, 5),
+                more: "Dims every VR widget, for night races. See-through parts stay the same."),
             status,
             adminRow);
         var move = Group("Move every cockpit widget", null,
@@ -798,8 +802,9 @@ internal sealed partial class RaceHudSection : StackPanel, IScreenshotStates, IH
                 },
             },
         };
-        var lookAt = Ui.SettingRow("Look-at button in the headset", "Shows above the windshield while the car is stopped. Look at it for a moment to open the editor.",
-            Ui.Switch(S.VrEditButton, on => { S.VrEditButton = on; changed(); }));
+        var lookAt = Ui.SettingRow("Look-at button in the headset", null,
+            Ui.Switch(S.VrEditButton, on => { S.VrEditButton = on; changed(); }),
+            more: "Shows above the windshield while the car is stopped. Look at it for a moment to open the editor.");
         var editBody = new StackPanel();
         lookAt.Margin = new Thickness(0, 10, 0, 0);
         editBody.Children.Add(editorSide);
@@ -905,9 +910,9 @@ internal sealed partial class RaceHudSection : StackPanel, IScreenshotStates, IH
         Addresses();
         Refresh();
         return Group("Browser sources", null,
-            Ui.SettingRow("Browser sources", "Every widget as a page, for a wheel screen or streaming software. Each widget's URL is on its page.", toggle),
+            Ui.SettingRow("Browser sources", null, toggle, more: "Every widget as a page, for a wheel screen or streaming software. Each widget's URL is on its page."),
             problem,
-            Ui.SettingRow("Other devices", "Lets a second PC, phone or tablet on your home network open the pages. Windows may ask to allow it through the firewall.", remote),
+            Ui.SettingRow("Other devices", null, remote, more: "Lets a second PC, phone or tablet on your home network open the pages. Windows may ask to allow it through the firewall."),
             addresses,
             Ui.SettingRow("Port", null, port),
             Ui.SettingRow("Overlay list", null, open));
@@ -935,19 +940,20 @@ internal sealed partial class RaceHudSection : StackPanel, IScreenshotStates, IH
         var overlayRows = new List<UIElement>
         {
             Ui.SettingRow("Show the widgets", null, when),
-            Ui.SettingRow("Click-through", "Clicks go to the game. Off: click a driver in the Relative or Standings to highlight them in both (the window never takes the keyboard).",
-                Ui.Switch(!S.Interactive, on => { S.Interactive = !on; changed(); })),
-            Ui.SettingRow("Hide app when iRacing connects", "Velocita goes to the tray; the overlay keeps running.", Ui.Switch(S.HideAppOnConnect, on => { S.HideAppOnConnect = on; changed(); })),
+            Ui.SettingRow("Click-through", null,
+                Ui.Switch(!S.Interactive, on => { S.Interactive = !on; changed(); }),
+                more: "Clicks go to the game. Off: click a driver in the Relative or Standings to highlight them in both (the window never takes the keyboard)."),
+            Ui.SettingRow("Hide app when iRacing connects", null, Ui.Switch(S.HideAppOnConnect, on => { S.HideAppOnConnect = on; changed(); }), more: "Velocita goes to the tray; the overlay keeps running."),
         };
         var unitRows = new UIElement[]
         {
             Ui.SettingRow("Units", null, Ui.Segmented(new[] { "Metric", "Imperial" }, (int)S.Units, i => { S.Units = (HudUnits)i; changed(); }, "hudunits"),
                 D(() => S.Units == HudUnits.Metric, () => S.Units = HudUnits.Metric, "Metric")),
-            Ui.SettingRow("Speed in mph", "Other values keep the units above.", Ui.Switch(S.SpeedInMph, on => { S.SpeedInMph = on; changed(); })),
+            Ui.SettingRow("Speed in mph", null, Ui.Switch(S.SpeedInMph, on => { S.SpeedInMph = on; changed(); }), more: "Other values keep the units above."),
             Ui.SettingRow("Clock", null, Ui.Segmented(new[] { "12h", "24h" }, S.Clock24h ? 1 : 0, i => { S.Clock24h = i == 1; changed(); }, "hudclock")),
         };
         var nightRow =
-            Ui.SettingRow("Night mode", "Black widgets in one color, for night racing. Auto switches at sunset in iRacing.",
+            Ui.SettingRow("Night mode", null,
                 new StackPanel
                 {
                     Children =
@@ -956,17 +962,19 @@ internal sealed partial class RaceHudSection : StackPanel, IScreenshotStates, IH
                         nightColor,
                     },
                 },
-                D(() => S.NightMode == HudNightMode.Off && S.NightColor == HudNightColor.Red, () => { S.NightMode = HudNightMode.Off; S.NightColor = HudNightColor.Red; }, "Off, red"));
+                D(() => S.NightMode == HudNightMode.Off && S.NightColor == HudNightColor.Red, () => { S.NightMode = HudNightMode.Off; S.NightColor = HudNightColor.Red; }, "Off, red"),
+                "Black widgets in one color, for night racing. Auto switches at sunset in iRacing.");
         if (AppIdentity.SimHub)
         {
             overlayRows.RemoveAt(2);
             overlayRows.RemoveAt(1);
         }
-        else overlayRows.Insert(1, Ui.SettingRow("Show / hide keybind", "Turns the whole overlay on and off, like the Show the overlay switch at the top.",
-            KeyBox(app, "hud.toggle", () => S.ToggleHotkey, k => S.ToggleHotkey = k, "Show / hide the overlay keybind")));
+        else overlayRows.Insert(1, Ui.SettingRow("Show / hide keybind", null,
+            KeyBox(app, "hud.toggle", () => S.ToggleHotkey, k => S.ToggleHotkey = k, "Show / hide the overlay keybind"),
+            more: "Turns the whole overlay on and off, like the Show the overlay switch at the top."));
         var nightRows = new List<UIElement> { nightRow };
         if (!AppIdentity.SimHub)
-            nightRows.Add(Ui.SettingRow("Night mode keybind", "Switches night mode on and off.", KeyBox(app, "hud.night", () => S.NightHotkey, k => S.NightHotkey = k, "Night mode keybind")));
+            nightRows.Add(Ui.SettingRow("Night mode keybind", null, KeyBox(app, "hud.night", () => S.NightHotkey, k => S.NightHotkey = k, "Night mode keybind"), more: "Switches night mode on and off."));
         root.Children.Add(Group("Overlay", null, overlayRows.ToArray()));
         root.Children.Add(HideEverywhereGroup(app, changed));
         root.Children.Add(Group("Units and clock", null, unitRows));
@@ -986,23 +994,26 @@ internal sealed partial class RaceHudSection : StackPanel, IScreenshotStates, IH
             changed();
             Host()?.ShowGrid();
         }, step: RaceHudSettings.GridStep);
-        var gapRow = Ui.SettingRow("Gap between widgets", "Widgets dropped beside another one also snap this far from it. 0 = edges touch.",
-            Ui.SliderWithValue(0, RaceHudSettings.MaxSnapGap, S.SnapGap, "{0:0} px", v => { S.SnapGap = (int)v; changed(); }));
+        var gapRow = Ui.SettingRow("Gap between widgets", "0 = edges touch.",
+            Ui.SliderWithValue(0, RaceHudSettings.MaxSnapGap, S.SnapGap, "{0:0} px", v => { S.SnapGap = (int)v; changed(); }),
+            more: "Widgets dropped beside another one also snap this far from it.");
         gapRow.Visibility = S.Snap ? Visibility.Visible : Visibility.Collapsed;
         root.Children.Add(Group("Widget positioning", null,
-            Ui.SettingRow("Snap while positioning", "Edges and centers line up with other widgets and the screen, and gaps match the gaps already between widgets; else a grid. Hold Alt to place freely.", Ui.Switch(S.Snap, on =>
+            Ui.SettingRow("Snap while positioning", null, Ui.Switch(S.Snap, on =>
             {
                 if (Host() is { } host) host.SetSnap(on); else S.Snap = on;
                 gapRow.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
                 changed();
-            })),
+            }), more: "Edges and centers line up with other widgets and the screen, and gaps match the gaps already between widgets; else a grid. Hold Alt to place freely."),
             gapRow,
-            Ui.SettingRow("Show the grid while positioning", "Snapping works with the grid hidden.", Ui.Switch(S.GridShown, on => { if (Host() is { } host) host.SetGridShown(on); else S.GridShown = on; changed(); })),
-            Ui.SettingRow("Grid spacing", "Shown over your screens while you adjust it.", grid),
-            Ui.SettingRow("Arrange on screen keybind", "Starts and ends arranging, like the Arrange on screen button at the top.",
-                KeyBox(app, "hud.edit", () => S.EditHotkey, k => S.EditHotkey = k, "Arrange on screen keybind")),
-            Ui.SettingRow("Edit layout keybind", "Opens the overlay editor over the game.",
-                KeyBox(app, "hud.quickedit", () => S.QuickEditHotkey, k => S.QuickEditHotkey = k, "Edit layout keybind"))));
+            Ui.SettingRow("Show the grid while positioning", null, Ui.Switch(S.GridShown, on => { if (Host() is { } host) host.SetGridShown(on); else S.GridShown = on; changed(); }), more: "Snapping works with the grid hidden."),
+            Ui.SettingRow("Grid spacing", null, grid, more: "Shown over your screens while you adjust it."),
+            Ui.SettingRow("Arrange on screen keybind", null,
+                KeyBox(app, "hud.edit", () => S.EditHotkey, k => S.EditHotkey = k, "Arrange on screen keybind"),
+                more: "Starts and ends arranging, like the Arrange on screen button at the top."),
+            Ui.SettingRow("Edit layout keybind", null,
+                KeyBox(app, "hud.quickedit", () => S.QuickEditHotkey, k => S.QuickEditHotkey = k, "Edit layout keybind"),
+                more: "Opens the overlay editor over the game.")));
         root.Children.Add(MonitorScaleGroup(app, changed));
         root.Children.Add(FocusGroup(app, changed));
 
@@ -1331,37 +1342,39 @@ internal sealed partial class RaceHudSection : StackPanel, IScreenshotStates, IH
         }
         var std = new HudFuelSettings();
         Ui.SettingDefault D(Func<bool> same, Action reset, string shown) => new(same, () => { reset(); Changed(); Build(); }, shown);
-        root.Children.Add(Group("Fuel and strategy", null,
+        root.Children.Add(Group("Fuel and strategy", null, true,
             Ui.SubHeader("Measuring", first: true),
-            Ui.SettingRow("Laps measured", "Recent clean green-flag laps used for fuel per lap.", Box(fuel.Window, "laps", 1, 30, 1, 0, v => fuel.Window = (int)v),
+            Ui.SettingRow("Laps measured", null, Box(fuel.Window, "laps", 1, 30, 1, 0, v => fuel.Window = (int)v),
                 D(() => fuel.Window == std.Window, () => fuel.Window = std.Window, RaceFormat.Count(std.Window, "lap")),
                 "Fuel per lap comes from this many recent clean laps under green; newer laps count more and a lap far from the rest is left out."),
-            Ui.SettingRow("Extra consumption", "Adds this much to fuel per lap, for a faster pace than your clean laps.", Box(fuel.ExtraPercent, "%", 0, 25, 0.5, 1, v => fuel.ExtraPercent = v),
+            Ui.SettingRow("Extra consumption", null, Box(fuel.ExtraPercent, "%", 0, 25, 0.5, 1, v => fuel.ExtraPercent = v),
                 D(() => fuel.ExtraPercent == std.ExtraPercent, () => fuel.ExtraPercent = std.ExtraPercent, "0%"),
                 "This share of the expected fuel to the flag is added, for a pace or style that uses more than your clean laps did."),
             Ui.SubHeader("Extra fuel"),
-            Ui.SettingRow("Safety reserve", "Covers lap-to-lap variation, worked out from your recent laps.",
+            Ui.SettingRow("Safety reserve", null,
                 Ui.Segmented(new[] { "Aggressive", "Balanced", "Conservative" }, (int)fuel.Safety, i => { fuel.Safety = (FuelSafety)i; Changed(); RefreshFormulas(); }, "fuelsafety"),
                 D(() => fuel.Safety == std.Safety, () => fuel.Safety = std.Safety, std.Safety.ToString()),
                 "Extra fuel for how much your laps vary, how sure the average is and how fuel use drifts over a stint (at least 1 / 1.5 / 2% of the fuel to the flag): Aggressive ≈ enough 9 times in 10, Balanced ≈ 19 in 20, Conservative ≈ 99 in 100. A model, not a guarantee; it needs 2 clean laps."),
-            Ui.SettingRow("Margin at the flag", "Laps of fuel still in the tank when the race ends.", Box(fuel.MarginLaps, "laps", 0, 10, 0.1, 1, v => fuel.MarginLaps = v),
-                D(() => fuel.MarginLaps == std.MarginLaps, () => fuel.MarginLaps = std.MarginLaps, $"{std.MarginLaps:0.0} laps")),
-            Ui.SettingRow("Fixed reserve", "Always kept in the tank on top of the rest.", Box(fuel.ReserveLiters, "L", 0, 50, 0.1, 1, v => fuel.ReserveLiters = v),
-                D(() => fuel.ReserveLiters == std.ReserveLiters, () => fuel.ReserveLiters = std.ReserveLiters, "0 L")),
-            Ui.SettingRow("Extra distance", "Driven beyond the race distance, like a long pit lane or the lap after the flag.", Box(fuel.ExtraKm, Units.Km, 0, 50, 0.1, 1, v => fuel.ExtraKm = v),
+            Ui.SettingRow("Margin at the flag", null, Box(fuel.MarginLaps, "laps", 0, 10, 0.1, 1, v => fuel.MarginLaps = v),
+                D(() => fuel.MarginLaps == std.MarginLaps, () => fuel.MarginLaps = std.MarginLaps, $"{std.MarginLaps:0.0} laps"),
+                "Laps of fuel still in the tank when the race ends."),
+            Ui.SettingRow("Fixed reserve", null, Box(fuel.ReserveLiters, "L", 0, 50, 0.1, 1, v => fuel.ReserveLiters = v),
+                D(() => fuel.ReserveLiters == std.ReserveLiters, () => fuel.ReserveLiters = std.ReserveLiters, "0 L"),
+                "Always kept in the tank on top of the rest."),
+            Ui.SettingRow("Extra distance", null, Box(fuel.ExtraKm, Units.Km, 0, 50, 0.1, 1, v => fuel.ExtraKm = v),
                 D(() => fuel.ExtraKm == std.ExtraKm, () => fuel.ExtraKm = std.ExtraKm, $"0 {Units.Km}"),
                 "Distance on top of the race (a long pit lane, the lap after the flag), turned into laps of this track."),
             Ui.SubHeader("Stops"),
-            Ui.SettingRow("A pit stop costs", "Lane plus standing time.", Box(fuel.PitLaneLossSeconds, Units.S, 0, 300, 1, 0, v => fuel.PitLaneLossSeconds = v),
+            Ui.SettingRow("A pit stop costs", null, Box(fuel.PitLaneLossSeconds, Units.S, 0, 300, 1, 0, v => fuel.PitLaneLossSeconds = v),
                 D(() => fuel.PitLaneLossSeconds == std.PitLaneLossSeconds, () => fuel.PitLaneLossSeconds = std.PitLaneLossSeconds, $"{std.PitLaneLossSeconds:0} {Units.S}"),
                 "Lane plus standing time, used for strategy notes."),
             Ui.SettingRow("Longest stint", "0 = no limit.", Box(fuel.MaxStintMinutes, "min", 0, 600, 5, 0, v => fuel.MaxStintMinutes = v),
                 D(() => fuel.MaxStintMinutes == std.MaxStintMinutes, () => fuel.MaxStintMinutes = std.MaxStintMinutes, "no limit"),
                 "The Stint time alert warns before it."),
-            Ui.SettingRow("Pit exit by league tier", "In PRO / AM or Gold / Silver / Bronze leagues, pit exit position counts only your tier.",
+            Ui.SettingRow("Pit exit by league tier", null,
                 Ui.Switch(fuel.PitExitByLeague, on => { fuel.PitExitByLeague = on; Changed(); }),
                 D(() => fuel.PitExitByLeague == std.PitExitByLeague, () => fuel.PitExitByLeague = std.PitExitByLeague, "On"),
-                "Uses the same tags as the standings: P2 means second among the cars of your class and tier. Off counts the whole class.")));
+                "In PRO / AM or Gold / Silver / Bronze leagues, pit exit position counts only your tier, using the same tags as the standings: P2 means second among the cars of your class and tier. Off counts the whole class.")));
 
         _formulas = new UniformGrid { Margin = new Thickness(0, 3, 0, 0) };
         _formulas.SizeChanged += (_, e) => FitFormulaColumns(e.NewSize.Width);
@@ -1370,19 +1383,20 @@ internal sealed partial class RaceHudSection : StackPanel, IScreenshotStates, IH
         _formulaCautionLine = Ui.IconText("I.Alert", _formulaCaution, "WarnDeep");
         _formulaCautionLine.Margin = new Thickness(0, 5, 0, 0);
         Button sums = null!;
-        sums = Ui.LabeledButton("I.ChevronDown", _showSums ? "Hide the sums" : "Show the sums", () =>
+        _toggleSums = () =>
         {
             _showSums = !_showSums;
             _formulaRows.Clear();
             RefreshFormulas();
             sums.Content = Ui.IconLabel(_showSums ? "I.ChevronsUp" : "I.ChevronDown", _showSums ? "Hide the sums" : "Show the sums");
-        }, "GhostButton");
+        };
+        sums = Ui.LabeledButton("I.ChevronDown", _showSums ? "Hide the sums" : "Show the sums", () => _toggleSums(), "GhostButton");
         sums.HorizontalAlignment = HorizontalAlignment.Left;
         sums.Margin = new Thickness(0, 8, 0, 0);
-        var card = Group("How the numbers are worked out", "The fuel widget's figures from the session running now (or the simulated one). Every figure to the flag is an estimate.",
+        _sumsCard = Group("How the numbers are worked out", "The fuel widget's figures from the session running now (or the simulated one). Every figure to the flag is an estimate.",
             new StackPanel { Children = { _formulaNote, _formulaCautionLine, _formulas, sums } });
-        Ui.Anchor(card, FuelAnchor);
-        root.Children.Add(card);
+        Ui.Anchor(_sumsCard, FuelAnchor);
+        root.Children.Add(_sumsCard);
         _formulaRows.Clear();
         RefreshFormulas();
         _tick = RefreshFormulas;
@@ -1403,10 +1417,12 @@ internal sealed partial class RaceHudSection : StackPanel, IScreenshotStates, IH
     }
 
     private bool _showSums;
+    private Action? _toggleSums;
+    private FrameworkElement? _sumsCard;
     private UniformGrid? _formulas;
     private TextBlock? _formulaNote, _formulaCaution;
     private FrameworkElement? _formulaCautionLine;
-    private readonly List<(TextBlock Now, TextBlock Formula)> _formulaRows = new();
+    private readonly List<(TextBlock Now, TextBlock Detail, TextBlock Formula, bool Key)> _formulaRows = new();
 
     private void RefreshFormulas()
     {
@@ -1426,40 +1442,45 @@ internal sealed partial class RaceHudSection : StackPanel, IScreenshotStates, IH
         {
             CurrentFuelLiters = 0, LapsRemaining = 0, Consumption = est, SafetyMode = FuelPlanner.Mode(fuel.Safety),
         });
-        string Spread() => est.StandardDeviationLitersPerLap is { } sd ? $"± {RaceFormat.Fuel(sd, u)} a lap" : "needs 2 clean laps";
-        string Extra(double? litres) => litres is { } l ? (l > 0 ? "+" + F(l) : "none") : RaceFormat.Missing;
-        var sections = new (string Title, (string Name, string Formula, string Now)[] Rows)[]
+        Shown Extra(double? litres) => litres is { } l ? (l > 0 ? new("+" + F(l)) : new("none", Quiet: true)) : new(RaceFormat.Missing);
+        Shown Fuel(double? litres) => new(F(litres));
+        Shown Short(double? litres, string over, string under) => litres is { } v
+            ? v >= 0 ? new((over.Length > 0 ? "+" : "") + F(v), over.Length > 0 ? over : null, Ink: over.Length > 0 ? "SageDeep" : null) : new("−" + F(-v), under, Ink: "DangerDeep")
+            : new(RaceFormat.Missing);
+        var sections = new (string Title, int Total, (string Name, string Formula, Shown Now)[] Rows)[]
         {
-            ("Measured", new[]
+            ("Measured", -1, new[]
             {
                 ("Fuel per lap", $"From your last {RaceFormat.Count(fuel.Window, "clean lap")} under green (no pit road, refuel, full-course caution, formation lap or incident): newer laps count more, and from 5 laps one far from the rest is left out.",
-                    est.HasEstimate ? $"{RaceFormat.Fuel(est.MeanLitersPerLap, u)} · {RaceFormat.Count(est.UsedLapCount, "lap")} · {Core.SimRacing.Hud.Widgets.FuelWidget.Confidence(est.Reliability)}" : race.FuelData.EnergyUnits ? "kWh car: not supported" : "measuring…"),
-                ("Lap to lap", "How much the clean laps differ (weighted spread); it sets the safety reserve.", est.HasEstimate ? Spread() : RaceFormat.Missing),
-                ("Laps of fuel", "Fuel in the tank ÷ fuel per lap.", plan is { } p1 ? $"{F(f.Fuel)} ÷ {F(p1.PerLap)} = {L(p1.LapsOfFuel)}" : RaceFormat.Missing),
+                    est.HasEstimate ? new Shown(RaceFormat.Fuel(est.MeanLitersPerLap, u), $"{RaceFormat.Count(est.UsedLapCount, "lap")} · {Core.SimRacing.Hud.Widgets.FuelWidget.Confidence(est.Reliability)}")
+                        : new Shown(race.FuelData.EnergyUnits ? "kWh car: not supported" : "measuring…", Quiet: true)),
+                ("Lap to lap", "How much the clean laps differ (weighted spread); it sets the safety reserve.",
+                    !est.HasEstimate ? new Shown(RaceFormat.Missing) : est.StandardDeviationLitersPerLap is { } sd ? new Shown($"± {RaceFormat.Fuel(sd, u)}", "a lap") : new Shown("needs 2 clean laps", Quiet: true)),
+                ("Laps of fuel", "Fuel in the tank ÷ fuel per lap.", plan is { } p1 ? new Shown(L(p1.LapsOfFuel), $"{F(f.Fuel)} ÷ {F(p1.PerLap)}") : new Shown(RaceFormat.Missing)),
                 ("Laps to go", "Lap races: total laps − laps done − the part of this lap already driven (− laps the leader is ahead). Timed races (a forecast until iRacing shows the white flag): the leader takes the flag at their first crossing once the clock has run out; you finish at your first crossing after that, at your recent pace.",
-                    togo is { } tg ? L(tg) + (plan?.LapsToGoForecast == true ? " (forecast)" : "") : RaceFormat.Missing),
+                    togo is { } tg ? new Shown(L(tg), plan?.LapsToGoForecast == true ? "forecast" : null) : new Shown(RaceFormat.Missing)),
                 ("Rest of this lap", "From the fuel your clean laps used on each tenth of the lap (once 3 clean laps cover what's left of this one); until then this lap's share × fuel per lap.",
-                    plan?.CurrentLap is { } cl ? $"{F(cl)} ({(plan.CurrentLapFromProfile ? "lap profile" : "share of a lap")})" : RaceFormat.Missing),
+                    plan?.CurrentLap is { } cl ? new Shown(F(cl), plan.CurrentLapFromProfile ? "lap profile" : "share of a lap") : new Shown(RaceFormat.Missing)),
             }),
-            ("To the flag", new[]
+            ("To the flag", 6, new[]
             {
-                ("Expected", "Rest of this lap + whole laps after it × fuel per lap.", F(plan?.Expected)),
+                ("Expected", "Rest of this lap + whole laps after it × fuel per lap.", Fuel(plan?.Expected)),
                 ("Safety reserve", $"{fuel.Safety}: covers the lap-to-lap spread over the laps to go, the average's own uncertainty, and at least {floor:P1} of the expected fuel for drift over a stint (a model, not a guarantee).",
-                    plan is null ? RaceFormat.Missing : plan.StatisticalReserve > 0 ? F(plan.StatisticalReserve) : "none yet (needs 2 clean laps)"),
+                    plan is null ? new Shown(RaceFormat.Missing) : plan.StatisticalReserve > 0 ? new Shown("+" + F(plan.StatisticalReserve)) : new Shown("none yet", "needs 2 clean laps", Quiet: true)),
                 ("Margin at the flag", $"{fuel.MarginLaps:0.#} laps × fuel per lap.", Extra(rate * fuel.MarginLaps)),
                 ("Fixed reserve", "As set above.", Extra(fuel.ReserveLiters)),
                 ("Extra consumption", $"{fuel.ExtraPercent:0.#}% × fuel per lap × laps to go.", Extra(rate * togo * fuel.ExtraPercent / 100)),
-                ("Extra distance", $"{fuel.ExtraKm:0.#} {Units.Km} ÷ the track's length × fuel per lap.", km is null && fuel.ExtraKm > 0 ? "track length unknown" : Extra(rate * (km is { } length ? fuel.ExtraKm / length : 0))),
-                ("Fuel to the flag", "Expected + safety reserve + the four extras above.", F(plan?.ToFinish)),
+                ("Extra distance", $"{fuel.ExtraKm:0.#} {Units.Km} ÷ the track's length × fuel per lap.", km is null && fuel.ExtraKm > 0 ? new Shown("track length unknown", Quiet: true) : Extra(rate * (km is { } length ? fuel.ExtraKm / length : 0))),
+                ("Fuel to the flag", "Expected + safety reserve + the four extras above.", Fuel(plan?.ToFinish)),
             }),
-            ("Plan", new[]
+            ("Plan", 0, new[]
             {
-                ("Spare after reserve", "Fuel in the tank − fuel to the flag (below zero = you need to stop).", plan?.Surplus is { } s ? (s >= 0 ? $"+{F(s)} to spare" : $"short by {F(-s)}") : RaceFormat.Missing),
-                ("Left at the flag", "Fuel in the tank − expected to the flag, before any reserve or extra (below zero = you run out first).", plan?.AtFlag is { } at ? (at >= 0 ? F(at) : $"short by {F(-at)}") : RaceFormat.Missing),
-                ("Stops", "Shortfall ÷ usable tank, rounded up.", plan?.Stops is { } st ? $"{st}" + (race.Tank is { } tank ? $" (tank {F(tank)})" : "") : RaceFormat.Missing),
-                ("Add at the next stop", $"The shortfall rounded up to {FuelMath.AddStep:0.0} L, at most a full tank (you arrive close to empty).", F(plan?.AddAtNextStop)),
+                ("Spare after reserve", "Fuel in the tank − fuel to the flag (below zero = you need to stop).", Short(plan?.Surplus, "to spare", "short")),
+                ("Left at the flag", "Fuel in the tank − expected to the flag, before any reserve or extra (below zero = you run out first).", Short(plan?.AtFlag, "", "short")),
+                ("Stops", "Shortfall ÷ usable tank, rounded up.", plan?.Stops is { } st ? new Shown($"{st}", race.Tank is { } tank ? $"tank {F(tank)}" : null) : new Shown(RaceFormat.Missing)),
+                ("Add at the next stop", $"The shortfall rounded up to {FuelMath.AddStep:0.0} L, at most a full tank (you arrive close to empty).", Fuel(plan?.AddAtNextStop)),
                 ("Pit window", "Opens when the stops still to come can cover the rest: laps to go − (stops × tank − reserve and extras) ÷ fuel per lap. Closes when the fuel runs out (laps of fuel).",
-                    plan?.WindowOpensIn is { } o ? (o <= 0 ? $"open now · closes in {L(plan.WindowClosesIn)}" : $"opens in {L(o)} · closes in {L(plan.WindowClosesIn)}") : plan?.Stops == 0 ? "no stop needed" : RaceFormat.Missing),
+                    plan?.WindowOpensIn is { } o ? new Shown(o <= 0 ? "open now" : $"opens in {L(o)}", $"closes in {L(plan.WindowClosesIn)}") : plan?.Stops == 0 ? new Shown("no stop needed", Quiet: true) : new Shown(RaceFormat.Missing)),
             }),
         };
         _formulaNote.Text = f.Status != SimStatus.Connected ? "Waiting for a session." : f.Simulated ? "Numbers from the simulated session (no iRacing running)." : "Live from iRacing.";
@@ -1472,52 +1493,83 @@ internal sealed partial class RaceHudSection : StackPanel, IScreenshotStates, IH
             _formulaRows.Clear();
             for (int section = 0; section < sections.Length; section++)
             {
-                var (title, rows) = sections[section];
+                var (title, total, rows) = sections[section];
                 var column = new StackPanel();
-                _formulas.Children.Add(column);
+                _formulas.Children.Add(_showSums ? column : new Border { Style = Ui.Res<Style>("Inset"), Padding = new Thickness(12, 8, 12, 10), Child = column });
                 column.Children.Add(Ui.SubHeader(title, first: section == 0 || !_showSums));
-                bool result = title == "Plan";
                 for (int i = 0; i < rows.Length; i++)
                 {
-                    if (i > 0) column.Children.Add(Hairline.Rule(new Border { Margin = new Thickness(0, 5, 0, 5), Background = Ui.Res<Brush>("Line") }));
-                    var grid = new Grid();
-                    grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(_showSums ? 164 : 147) });
-                    grid.ColumnDefinitions.Add(new ColumnDefinition { Width = _showSums ? new GridLength(227) : new GridLength(1, GridUnitType.Star) });
-                    grid.ColumnDefinitions.Add(new ColumnDefinition { Width = _showSums ? new GridLength(1, GridUnitType.Star) : new GridLength(0) });
-                    grid.Children.Add(new TextBlock { Text = rows[i].Name, Style = Ui.Res<Style>("Body"), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 10, 0) });
-                    var now = new TextBlock { Style = Ui.Res<Style>("Body"), FontFamily = Ui.Res<FontFamily>("MonoFont"), TextWrapping = TextWrapping.NoWrap };
-                    if (result)
+                    bool key = i == total;
+                    if (i > 0)
                     {
-                        now.FontWeight = FontWeights.SemiBold;
-                        now.SetResourceReference(TextBlock.ForegroundProperty, "Heading");
+                        var rule = new Border { Margin = new Thickness(0, key ? 7 : 5, 0, key ? 7 : 5) };
+                        rule.SetResourceReference(Border.BackgroundProperty, key ? "LineStrong" : "Line");
+                        column.Children.Add(Hairline.Rule(rule));
                     }
-                    var nowFit = new Viewbox { Child = now, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 6, 0) };
-                    Grid.SetColumn(nowFit, 1);
-                    grid.Children.Add(nowFit);
+                    var grid = new Grid();
+                    if (_showSums)
+                    {
+                        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(164) });
+                        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(227) });
+                        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    }
+                    else
+                    {
+                        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    }
+                    var name = new TextBlock { Text = rows[i].Name, Style = Ui.Res<Style>("Body"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Top };
+                    if (key) name.FontWeight = FontWeights.SemiBold;
+                    else name.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
+                    grid.Children.Add(name);
+                    var now = new TextBlock { Style = Ui.Res<Style>("Body"), FontFamily = Ui.Res<FontFamily>("MonoFont"), TextWrapping = TextWrapping.Wrap };
+                    if (key) now.FontWeight = FontWeights.SemiBold;
+                    var detail = new TextBlock { Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 0) };
+                    detail.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
+                    var value = new StackPanel { Margin = new Thickness(0, 0, 6, 0), MaxWidth = _showSums ? double.PositiveInfinity : 190 };
+                    if (!_showSums) now.TextAlignment = detail.TextAlignment = TextAlignment.Right;
+                    value.Children.Add(now);
+                    value.Children.Add(detail);
+                    Grid.SetColumn(value, 1);
+                    grid.Children.Add(value);
                     var formula = new TextBlock { Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 0), Visibility = _showSums ? Visibility.Visible : Visibility.Collapsed };
-                    Grid.SetColumn(formula, 2);
-                    grid.Children.Add(formula);
+                    if (_showSums)
+                    {
+                        Grid.SetColumn(formula, 2);
+                        grid.Children.Add(formula);
+                    }
                     column.Children.Add(grid);
-                    _formulaRows.Add((now, formula));
+                    _formulaRows.Add((now, detail, formula, key));
                 }
             }
             FitFormulaColumns(_formulas.ActualWidth);
         }
         int n = 0;
-        foreach (var (_, rows) in sections)
+        foreach (var (_, _, rows) in sections)
             foreach (var row in rows)
             {
-                var (now, formula) = _formulaRows[n++];
-                bool missing = row.Now == RaceFormat.Missing;
-                if (missing != (now.ReadLocalValue(TextBlock.FontFamilyProperty) == DependencyProperty.UnsetValue))
+                var (now, detail, formula, key) = _formulaRows[n++];
+                var shown = row.Now;
+                bool words = shown.Quiet || shown.Main == RaceFormat.Missing;
+                if (words != (now.ReadLocalValue(TextBlock.FontFamilyProperty) == DependencyProperty.UnsetValue))
                 {
-                    if (missing) now.ClearValue(TextBlock.FontFamilyProperty);
+                    if (words) now.ClearValue(TextBlock.FontFamilyProperty);
                     else now.FontFamily = Ui.Res<FontFamily>("MonoFont");
                 }
-                TextCase.Set(now, row.Now);
+                string ink = shown.Ink ?? (words ? "TextMuted" : key ? "Heading" : "Text");
+                if (!Equals(now.Tag, ink))
+                {
+                    now.Tag = ink;
+                    now.SetResourceReference(TextBlock.ForegroundProperty, ink);
+                }
+                TextCase.Set(now, shown.Main);
+                TextCase.Set(detail, shown.Detail ?? "");
+                detail.Visibility = shown.Detail is null ? Visibility.Collapsed : Visibility.Visible;
                 TextCase.Set(formula, row.Formula);
             }
     }
+
+    private readonly record struct Shown(string Main, string? Detail = null, bool Quiet = false, string? Ink = null);
 
     private static readonly string[] MapColorKeys = { "classColors", "battleRule", "lapRule", "pitRule", "friendRule", "trail" };
 
@@ -1561,9 +1613,8 @@ internal sealed partial class RaceHudSection : StackPanel, IScreenshotStates, IH
             WidgetCreatorWindow.Open(_app, ShownLayout, widget, _ => { });
             if (ScreenshotRunner.Folder is { } folder) await WidgetCreatorWindow.ShootAsync(System.IO.Path.Combine(folder, "filled"));
         });
-        yield return ("hud-spotlight", async () => { if (_window is MainWindow main) _ = WidgetCreatorSpotlight.Show(main, _app); await Task.Delay(1500); });
-        yield return ("hud-spotlight-look", async () => { WidgetCreatorSpotlight.ShowSlide(1); await Task.Delay(1000); });
-        yield return ("hud-spotlight-notes", async () => { WidgetCreatorSpotlight.ShowSlide(2); await Task.Delay(1500); });
+        yield return ("hud-spotlight", async () => { if (_window is MainWindow main) _ = WhatsNewSpotlight.Show(main, _app); await Task.Delay(1500); });
+        yield return ("hud-spotlight-notes", async () => { WhatsNewSpotlight.ShowSlide(1); await Task.Delay(1500); });
         yield return ("hud-spotlight-closed", () => { _window.CloseModal(false); return Task.CompletedTask; });
         yield return ("looks-overlay", async () => { SelectTab(SettingsTab); await Task.Delay(400); _overlayLooksGroup?.BringIntoView(); await Task.Delay(300); });
         yield return ("looks-style", async () => { SelectTab(WidgetsTab); await Task.Delay(300); _widgets?.ShowStyleTab("relative"); await Task.Delay(500); });
@@ -1600,11 +1651,14 @@ internal sealed partial class RaceHudSection : StackPanel, IScreenshotStates, IH
         });
         yield return ("hud-relative-pick-classes", () => { _widgets?.SetOption("relative", "classes", "pick"); _widgets?.ShowAll("relative"); return Task.CompletedTask; });
         yield return ("hud-relative-all-classes", () => { _widgets?.SetOption("relative", "classes", null); return Task.CompletedTask; });
+        yield return ("hud-ledboard-flip", async () => { _widgets?.SetOption("ledboard", "look", "flip"); await Task.Delay(200); _widgets?.Reveal("ledboard", "dotShape"); await Task.Delay(400); });
+        yield return ("hud-headtohead-style", async () => { _widgets?.Reveal("headtohead", "style"); await Task.Delay(400); });
         yield return ("hud-timing", () => { _widgets?.ShowAll("timing"); return Task.CompletedTask; });
         yield return ("hud-fuel-sections", () => { _widgets?.ShowAll("fuel"); return Task.CompletedTask; });
         yield return ("hud-fuel-bar-colors", async () => { _widgets?.Reveal("fuel", "barColors"); await Task.Delay(400); });
         yield return ("hud-tyres-colors", async () => { _widgets?.Reveal("tyres", "tempScale"); await Task.Delay(400); });
         yield return ("hud-tyres-targets", async () => { _widgets?.SetOption("tyres", "window", "true"); _widgets?.Reveal("tyres", "rearWindow"); await Task.Delay(400); });
+        yield return ("hud-tyres-targets-shown", async () => { _widgets?.SetOption("tyres", "window", "true"); _widgets?.Reveal("tyres", "rearWindow"); await Task.Delay(400); _widgets?.ScrollPageBy(450); await Task.Delay(400); });
         yield return ("hud-tyres-targets-done", () => { _widgets?.SetOption("tyres", "window", null); return Task.CompletedTask; });
         yield return ("hud-layout-keys", async () => { if (_layoutKeys is { } b) LayoutKeysBox(b); await Task.Delay(300); });
         yield return ("hud-layout-keys-done", () => { if (_layoutKeysBox is { } p) p.IsOpen = false; return Task.CompletedTask; });
@@ -1656,6 +1710,8 @@ internal sealed partial class RaceHudSection : StackPanel, IScreenshotStates, IH
         }
         yield return ("hud-alerts", () => { SelectTab(AlertsTabIndex); return Task.CompletedTask; });
         yield return ("hud-fuel", () => { SelectTab(FuelTabIndex); return Task.CompletedTask; });
+        yield return ("hud-fuel-sums", async () => { SelectTab(FuelTabIndex); await Task.Delay(300); _toggleSums?.Invoke(); await Task.Delay(300); _sumsCard?.BringIntoView(); await Task.Delay(300); });
+        yield return ("hud-fuel-sums-closed", () => { _toggleSums?.Invoke(); return Task.CompletedTask; });
         yield return ("hud-settings", () => { SelectTab(SettingsTab); return Task.CompletedTask; });
         yield return ("hud-theme-window", () =>
         {

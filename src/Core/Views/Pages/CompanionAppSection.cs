@@ -51,17 +51,18 @@ internal sealed class CompanionAppSection : Tile
 
     private int _version;
 
-    private static Border TickRow(string title, string description, bool on, Action<bool> changed)
+    private static Border TickRow(string title, string tip, bool on, Action<bool> changed)
     {
         var box = Ui.Switch(on, changed);
         var line = new Grid();
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition());
-        var name = TextFit.TipWhenTrimmed(new TextBlock { Text = title, Style = Ui.Res<Style>("Body"), FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+        var name = TextFit.TipWhenTrimmed(new TextBlock { Text = title, Style = Ui.Res<Style>("Body"), FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center });
         line.Children.Add(name);
-        var note = new TextBlock { Text = description, Style = Ui.Res<Style>("Caption"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(note, 1);
-        line.Children.Add(note);
+        var help = HudSettings.HelpTip.For(tip, title);
+        help.HorizontalAlignment = HorizontalAlignment.Left;
+        Grid.SetColumn(help, 1);
+        line.Children.Add(help);
         ToggleCards.Row(box, line, null);
         Ui.NameFor(box, title);
         var row = Hairline.Frame(new Border { Padding = new Thickness(0, 4, 0, 4), Child = box }, Sides.Bottom);

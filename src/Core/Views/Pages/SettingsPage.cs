@@ -308,11 +308,11 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
             Ui.Anchor(row, anchor);
             pages.Children.Add(row);
         }
-        Add("Sim Racing Tools", "settings.simtools", sim.ShowPage, v => sim.ShowPage = v);
-        Add("Setup Manager", "settings.setupspage", sim.Setups.ShowPage, v => sim.Setups.ShowPage = v);
-        Add("iRacing Controller", "settings.controllerpage", sim.IracingController.ShowPage, v => sim.IracingController.ShowPage = v);
+        Add("Sim Racing Tools", "settings.simtools", sim.ShowPage, v => sim.ShowPage = v, "FOV calculator and companion apps. Hiding the page doesn't stop the companion apps from starting.");
+        Add("Setup Manager", "settings.setupspage", sim.Setups.ShowPage, v => sim.Setups.ShowPage = v, "Your car setups by car: find, rename, import and share them.");
+        Add("iRacing Controller", "settings.controllerpage", sim.IracingController.ShowPage, v => sim.IracingController.ShowPage = v, "Every iRacing setting explained, keybinds, a health check and backups.");
         Add("iRacing Overlay", "settings.overlaypage", sim.Hud.ShowPage, v => sim.Hud.ShowPage = v, "Hiding the page doesn't turn the overlay off.");
-        Add("Session Stats", "settings.statspage", stats.ShowPage, v => stats.ShowPage = v);
+        Add("Session Stats", "settings.statspage", stats.ShowPage, v => stats.ShowPage = v, "Your laps, sessions and pace from iRacing. Laps keep recording while the page is hidden.");
         Add("GRR League", "settings.grr", grr.ShowPage, v => grr.ShowPage = v, "Your league's next race, standings, results and schedule.");
     }
 
@@ -424,13 +424,15 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
             if (start.SelectedItem is ComboBoxItem { Tag: string key }) { U.StartPage = key; _app.Save(); }
         };
         var startRow = Ui.SettingRow("Open on", null, start,
-            new Ui.SettingDefault(() => U.StartPage == UiSettings.LastUsedPage, () => { U.StartPage = UiSettings.LastUsedPage; _app.Save(); Build(); }, "Last page used"));
+            new Ui.SettingDefault(() => U.StartPage == UiSettings.LastUsedPage, () => { U.StartPage = UiSettings.LastUsedPage; _app.Save(); Build(); }, "Last page used"),
+            $"The page {AppIdentity.Name} shows when it starts. Last page used picks up where you left off.");
         Ui.Anchor(startRow, "settings.startpage");
         window.Children.Add(startRow);
         window.Children.Add(Ui.Divider());
         var onTop = Ui.SettingRow("Keep on top", null,
             Ui.Switch(U.AlwaysOnTop, v => { U.AlwaysOnTop = v; _window.Topmost = v; _app.Save(); }),
-            new Ui.SettingDefault(() => !U.AlwaysOnTop, () => { U.AlwaysOnTop = false; _window.Topmost = false; _app.Save(); Build(); }, "Off"));
+            new Ui.SettingDefault(() => !U.AlwaysOnTop, () => { U.AlwaysOnTop = false; _window.Topmost = false; _app.Save(); Build(); }, "Off"),
+            "Keeps the window above other windows.");
         Ui.Anchor(onTop, "settings.ontop");
         window.Children.Add(onTop);
         if (AppIdentity.IsGraphica)
@@ -450,7 +452,7 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         window.Children.Add(Ui.Divider());
         var quit = Ui.LabeledButton("I.Power", $"Quit {AppIdentity.Name}", () => _ = _window.RequestQuitAsync(), "GhostButton");
         quit.ToolTip = $"Closes {AppIdentity.Name}: keybinds, the overlay and the tray icon stop";
-        window.Children.Add(Ui.SettingRow("Quit", AppIdentity.Pick("Keybinds, the overlay and automatic placements stop until it's started again.", "Keybinds and the overlay stop until it's started again.", null), quit, more: AppIdentity.IsTecnica ? "With fan control on, it asks first whether a small helper keeps your fan curves running or the fans go back to the BIOS / driver." : null));
+        window.Children.Add(Ui.SettingRow("Quit", null, quit, more: AppIdentity.Pick("Keybinds, the overlay and automatic placements stop until it's started again. With fan control on, it asks first whether a small helper keeps your fan curves running or the fans go back to the BIOS / driver.", "Keybinds and the overlay stop until it's started again.", null)));
     }
 
     private const int QuickThemes = 8;
@@ -644,7 +646,7 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
             DiagStatus(_app.Hardware.Running ? "Reading every sensor and fan now." : "The sensors are idle (nothing is using them), so there's nothing to refresh.");
         });
         refresh.ToolTip = "Reads every sensor and fan now instead of waiting for the next update";
-        section.Children.Add(Ui.SettingRow("Sensors and fans", "Rescan briefly hands fans back to the BIOS.", Pair(rescan, refresh)));
+        section.Children.Add(Ui.SettingRow("Sensors and fans", null, Pair(rescan, refresh), more: "Rescan briefly hands fans back to the BIOS."));
         _diagStatus = StatusLine();
         section.Children.Add(_diagStatus);
     }
@@ -659,18 +661,18 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         Ui.Anchor(export, "settings.report");
         var copy = Ui.LabeledButton("I.Copy", "Copy system info", () => _ = CopySystemInfoAsync());
         copy.ToolTip = $"Copies a few lines ({AppIdentity.Name} and Windows versions, CPU, GPU, sensor status) to paste into a message";
-        section.Children.Add(Ui.SettingRow("Help request", "Leaves out user and PC names, folders and IP addresses.", Pair(export, copy)));
+        section.Children.Add(Ui.SettingRow("Help request", null, Pair(export, copy), more: "Leaves out user and PC names, folders and IP addresses."));
         section.Children.Add(Ui.Divider());
         var logs = Ui.LabeledButton("I.FileText", "Open logs", OpenLogs);
         logs.ToolTip = $"Opens the settings folder with error.log selected (problems {AppIdentity.Name} ran into)";
         Ui.Anchor(logs, "settings.logs");
-        section.Children.Add(Ui.SettingRow("Error log", null, Pair(logs)));
+        section.Children.Add(Ui.SettingRow("Error log", null, Pair(logs), more: $"Problems {AppIdentity.Name} ran into. Attach it when asking for help."));
         _helpStatus = StatusLine();
         section.Children.Add(_helpStatus);
         var links = Section("Community");
         var discord = Ui.LabeledButton("I.External", "Discord", () => Ui.OpenUrl(UpdateService.DiscordInvite), "GhostButton");
         var project = Ui.LabeledButton("I.External", "Project page", () => Ui.OpenUrl(UpdateService.ProjectPage), "GhostButton");
-        links.Children.Add(Ui.SettingRow("Questions, ideas and news", null, Pair(discord, project)));
+        links.Children.Add(Ui.SettingRow("Questions, ideas and news", null, Pair(discord, project), more: "Ask and share ideas on Discord. The project page has every release and its notes."));
     }
 
     private void DiagStatus(string text)
@@ -777,19 +779,18 @@ internal sealed class SettingsPage : UserControl, IPage, IScreenshotStates, ISec
         var import = Ui.LabeledButton("I.Download", "Import…", () => _ = ImportSettingsAsync());
         import.ToolTip = $"Loads settings from an exported file (shows what's in it first; {AppIdentity.Name} then restarts)";
         transfer.Children.Add(import);
-        var transferRow = Ui.SettingRow("Export / import settings",
-            $"Import keeps a copy of yours and restarts {AppIdentity.Name}.",
-            transfer);
+        var transferRow = Ui.SettingRow("Export / import settings", null, transfer,
+            more: $"Import keeps a copy of yours and restarts {AppIdentity.Name}.");
         Ui.Anchor(transferRow, "settings.export");
         section.Children.Add(transferRow);
         section.Children.Add(Ui.Divider());
 
         var folder = Ui.LabeledButton("I.Folder", "Open folder", () => OpenFolder(ConfigStore.Folder));
         folder.ToolTip = TextCase.PathTip(ConfigStore.Folder);
-        var fileRow = Ui.SettingRow("Settings file", AppIdentity.Pick(
+        var fileRow = Ui.SettingRow("Settings file", null, folder, more: AppIdentity.Pick(
             "Your settings, the error log and backups made by Reset and Import, all in one folder.",
             "Your settings, error log, backups and iRacing backups, all in one folder.",
-            "Your settings, designs, error log and backups, all in one folder."), folder);
+            "Your settings, designs, error log and backups, all in one folder."));
         Ui.Anchor(fileRow, "settings.folder");
         section.Children.Add(fileRow);
         section.Children.Add(Ui.Divider());

@@ -35,6 +35,7 @@ internal sealed partial class SetupScreen : UserControl
         Content = new Grid { Children = { new TopographyBackdrop(), _host } };
         Loaded += (_, _) => { Unsubscribe(); ThemeManager.Changed += Build; };
         Unloaded += (_, _) => Unsubscribe();
+        StartLog();
         Build();
         _ = LoadStartupAsync();
     }
@@ -44,6 +45,8 @@ internal sealed partial class SetupScreen : UserControl
     private void Build()
     {
         Background = Ui.Res<Brush>("WindowBg");
+        _logLines = null;
+        _cursor = null;
         var body = new Grid { LayoutTransform = new ScaleTransform(1 / WindowScale.Base, 1 / WindowScale.Base) };
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = _welcome ? new GridLength(0) : new GridLength(PanelWidth) });
         body.ColumnDefinitions.Add(new ColumnDefinition());
@@ -74,17 +77,18 @@ internal sealed partial class SetupScreen : UserControl
         return brush;
     }
 
-    private static Color Blend(Color a, Color b, double share) => Color.FromArgb(255,
-        (byte)Math.Round(a.R * share + b.R * (1 - share)), (byte)Math.Round(a.G * share + b.G * (1 - share)), (byte)Math.Round(a.B * share + b.B * (1 - share)));
-
     private FrameworkElement BrandPanel()
     {
         var top = new StackPanel { Margin = new Thickness(0, MarkTop, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
         var word = new WordmarkText();
         Ui.FitWordmark(word, WordHeight);
+        word.SetResourceReference(WordmarkText.LeadForegroundProperty, "NavAccent");
+        word.LeadScale = 1.3;
+        word.Foreground = Brushes.White;
         word.HorizontalAlignment = HorizontalAlignment.Center;
         top.Children.Add(word);
-        top.Children.Add(new DividerLine { Margin = new Thickness(0, 8, 0, 0) });
+        top.Children.Add(new DividerLine { Margin = new Thickness(0, 8, 0, 0), Solid = true, Opacity = 0.85 });
+        top.Children.Add(LogPanel());
 
         var bottom = new StackPanel();
         if (AppIdentity.IsTecnica && _app.IsAdmin)
@@ -100,10 +104,10 @@ internal sealed partial class SetupScreen : UserControl
         var face = new Border
         {
             Padding = new Thickness(36, 48, 36, 48), BorderThickness = new Thickness(0, 0, Hairline.Width, 0),
-            Background = new LinearGradientBrush(Blend(ColorOf("AccentSoft"), ColorOf("Bg"), 0.6), ColorOf("SurfaceAlt"), 90),
             Child = new DockPanel { LastChildFill = true, Children = { bottom, top } },
         };
         face.SetResourceReference(Border.BorderBrushProperty, "Line");
+        face.SetResourceReference(Border.BackgroundProperty, "SurfaceAlt");
         return face;
     }
 
@@ -164,7 +168,7 @@ internal sealed partial class SetupScreen : UserControl
         return block;
     }
 
-    private static TextBlock Heading(string text, double size = 16) => Label(text, size, "Heading", FontWeights.SemiBold);
+    private static TextBlock Heading(string text, double size = 16) => TerminalFx.Prompted(Label(text, size, "Heading", FontWeights.SemiBold));
 
     private FrameworkElement TecnicaMain()
     {
@@ -273,13 +277,13 @@ internal sealed partial class SetupScreen : UserControl
     {
         var u = _app.Config.Ui;
         string name = AppIdentity.Name;
-        return
+        return Logged(
         [
             new("Start with Windows", _app.Demo ? "Not in demo mode." : brief ? "Opens when you sign in." : $"{name} opens when you sign in.",
                 () => _startup?.Enabled == true, !_app.Demo && _startup is not null, on => _ = SetStartupAsync(on)),
             new("Start in background", "Opens in the tray.", () => u.StartMinimized, true, on => { u.StartMinimized = on; _app.Save(); }),
             new("Close in background", brief ? "Close hides it to the tray." : $"The close button hides {name} to the tray.", () => u.CloseToTray, true, on => { u.CloseToTray = on; _app.Save(); }),
-        ];
+        ]);
     }
 
     private List<Choice> PageOptions()
@@ -293,7 +297,7 @@ internal sealed partial class SetupScreen : UserControl
             _app.Save();
             _app.Plugins.RaiseChanged();
         };
-        return
+        return Logged(
         [
             new("iRacing Overlay", "Widgets drawn over iRacing: standings, relative, fuel, inputs and more.", () => sim.Hud.ShowPage, true, Set(on => sim.Hud.ShowPage = on)),
             new("Session Stats", "Your laps, sessions and pace from iRacing.", () => stats.ShowPage, true, Set(on => stats.ShowPage = on)),
@@ -301,7 +305,7 @@ internal sealed partial class SetupScreen : UserControl
             new("iRacing Controller", "Every iRacing setting explained, keybinds, a health check and backups.", () => sim.IracingController.ShowPage, true, Set(on => sim.IracingController.ShowPage = on)),
             new("Sim Racing Tools", "FOV calculator and companion apps.", () => sim.ShowPage, true, Set(on => sim.ShowPage = on)),
             new("GRR League", "Your league’s next race, standings, results and schedule.", () => grr.ShowPage, true, Set(on => grr.ShowPage = on)),
-        ];
+        ]);
     }
 
     private static Border Option(Choice choice, Thickness padding, double titleSize, bool top)

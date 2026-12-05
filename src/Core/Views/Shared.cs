@@ -823,6 +823,28 @@ internal static class Ui
 
     internal static readonly Thickness SegmentRowMargin = new(-2);
 
+    public static WrapPanel ChoiceButtons(IReadOnlyList<object> options, int selected, Action<int> onChange, IReadOnlyList<string?>? tips = null, IReadOnlyList<string>? names = null)
+    {
+        var panel = new WrapPanel { Margin = new Thickness(0, 0, -6, -6) };
+        var buttons = new List<Button>();
+        for (int i = 0; i < options.Count; i++)
+        {
+            int index = i;
+            var b = new Button { Content = options[i], Margin = new Thickness(0, 0, 6, 6) };
+            if (tips is not null && i < tips.Count && tips[i] is { } tip) b.ToolTip = tip;
+            if (names is not null && i < names.Count) AutomationProperties.SetName(b, names[i]);
+            SetToggled(b, i == selected);
+            b.Click += (_, _) =>
+            {
+                for (int k = 0; k < buttons.Count; k++) SetToggled(buttons[k], k == index);
+                onChange(index);
+            };
+            buttons.Add(b);
+            panel.Children.Add(b);
+        }
+        return panel;
+    }
+
     public static Border PageTabs(IReadOnlyList<string> options, int selected, Action<int> onChange, string group, bool compact = false)
     {
         string name = group + "-" + Guid.NewGuid().ToString("N");

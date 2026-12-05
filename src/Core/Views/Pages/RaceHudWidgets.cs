@@ -266,7 +266,6 @@ internal sealed partial class RaceHudWidgets
         _previewWell = null;
         _well = null;
         _tabBody = null;
-        _tabStrip = null;
         _settings = null;
         _pin = (null, null);
         _laidSize = default;
@@ -1097,7 +1096,16 @@ internal sealed partial class RaceHudWidgets
     {
         if (_context is null) return;
         var o = _context.Options;
-        foreach (var (setting, row) in _rows) row.Visibility = setting.Visible(o) ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var (setting, row) in _rows)
+        {
+            bool show = setting.Visible(o);
+            bool appears = show && row.Visibility != Visibility.Visible && row.IsLoaded;
+            row.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (show) HudSettings.SettingRows.MarkUnavailable(setting, row, o);
+            if (appears) Motion.FadeIn(row);
+        }
+        foreach (var (indent, rows) in _subRows)
+            indent.Visibility = rows.Children.Cast<UIElement>().Any(r => r.Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
         foreach (var (head, rows) in _groupHeads) head.Visibility = rows.Any(r => r.Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
     }
 

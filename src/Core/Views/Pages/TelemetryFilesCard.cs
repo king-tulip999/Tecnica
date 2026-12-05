@@ -48,9 +48,8 @@ internal sealed class TelemetryFilesCard : ContentControl
         var recording = Ui.Switch(r?.Recording == true, on => _ = SetRecordingAsync(on));
         recording.IsEnabled = r?.Recording is not null && !_app.Demo;
         if (_app.Demo) recording.ToolTip = "Not with demo data";
-        flow.Children.Add(Ui.SettingRow("Record telemetry to disk",
-            "iRacing saves an .ibt file of every session you drive, from its next start. Laps from those files get their exact line in the lap analysis and replay.",
-            recording, more: "It's iRacing's own setting, saved in app.ini. Laps only recorded live are worked out from speed and heading and can sit 2–6 m off."));
+        flow.Children.Add(Ui.SettingRow("Record telemetry to disk", null,
+            recording, more: "iRacing saves an .ibt file of every session you drive, from its next start. Laps from those files get their exact line in the lap analysis and replay. It's iRacing's own setting, saved in app.ini. Laps only recorded live are worked out from speed and heading and can sit 2–6 m off."));
         _body.Children.Add(flow);
 
         if (r is null)

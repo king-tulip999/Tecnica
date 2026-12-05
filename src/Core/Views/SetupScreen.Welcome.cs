@@ -16,7 +16,7 @@ internal sealed partial class SetupScreen
     private sealed record WelcomeStep(string Title, string Text);
 
     private const double CardTitleSize = 20, CardTextSize = 16.5, TipTitleSize = 18, TipTextSize = 16, SectionSize = 22;
-    private const double PagesShare = 0.64;
+    private const double PagesShare = 0.56;
 
     private void ShowWelcome()
     {
@@ -35,7 +35,9 @@ internal sealed partial class SetupScreen
     private FrameworkElement WelcomeMain()
     {
         var body = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(88, 16, 88, 16), MaxWidth = 1400 };
-        body.Children.Add(Label($"Welcome to {AppIdentity.Name}", 42, "Heading", FontWeights.SemiBold));
+        var title = Label($"Welcome to {AppIdentity.Name}", 42, "Heading", FontWeights.SemiBold);
+        TerminalFx.SetTypes(title, true);
+        body.Children.Add(title);
         var lead = Label(AppIdentity.Pick(
             "Your screens, windows, fans and hardware.",
             "Overlays, stats and tools for iRacing.",

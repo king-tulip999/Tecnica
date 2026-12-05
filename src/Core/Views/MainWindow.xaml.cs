@@ -168,9 +168,9 @@ public partial class MainWindow : Window, IModalHost
     private Task WhatsNew()
     {
         Task Notes() => ChangelogDialog.Show(this, _app.Updates, _app.Updates.UpdatedFrom, justUpdated: true);
-        if (!WidgetCreatorSpotlight.Due(_app)) return Notes();
+        if (!WhatsNewSpotlight.Due(_app)) return Notes();
         _app.Updates.MarkSeen();
-        return WidgetCreatorSpotlight.Show(this, _app);
+        return WhatsNewSpotlight.Show(this, _app);
     }
 
     private async Task StartChecks()
