@@ -38,6 +38,7 @@ See every feature on the **[website](https://distrotv.pages.dev/tecnica.html)**.
 | **Placement settings** | Size, position, borders, a start delay and a keybind, with a picture of where the window lands |
 | **Performance Overlay** | FPS, 1% lows, temperatures and usage over your game, in whatever order you like |
 | **Fan Control** | Curves, per-fan limits, presets and a failsafe that hands the fans back to the BIOS if anything goes wrong |
+| **SafeKeep** | Backs up your folders to your own drive on a schedule. Restore everything, one folder or an older version of one file |
 
 <br>
 
