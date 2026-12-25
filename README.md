@@ -33,7 +33,7 @@ See every feature on the **[website](https://distrotv.pages.dev/tecnica.html)**.
 | Feature | What it does |
 | --- | --- |
 | **Displays** | Monitors, resolution, HDR, wallpapers and audio saved as setups. Switch from desk to rig with one keybind |
-| **Display setups** | Layout, HDR, taskbar, audio devices, volume and a wallpaper per monitor, edited right under the setup's preview |
+| **Display setups** | Layout, HDR, taskbar, audio devices, volume and a wallpaper per monitor, edited right on a picture of your desk |
 | **Window placement** | Any program at an exact size and spot, borderless, applied the moment it starts. Great for stretching a game across triples |
 | **Placement settings** | Size, position, borders, a start delay and a keybind, with a picture of where the window lands |
 | **Performance Overlay** | FPS, 1% lows, temperatures and usage over your game, in whatever order you like |
@@ -75,7 +75,7 @@ Nothing is injected into games: the Performance Overlay is a separate click-thro
 <summary><b>What is PawnIO?</b></summary>
 <br>
 
-An optional free, signed driver Tecnica can use for CPU temperatures and motherboard fans (Settings → Hardware access → **Install PawnIO**). Without it everything else still works.
+An optional free, signed driver Tecnica can use for CPU temperatures and motherboard fans (Settings → Get my missing sensors → **Install PawnIO**). Without it everything else still works.
 </details>
 
 <details>
@@ -96,7 +96,7 @@ Only what you set up. Tecnica hands the fans back to the BIOS when it quits. If 
 <summary><b>How do updates work?</b></summary>
 <br>
 
-Tecnica checks for updates in Settings → Updates. **Install and restart** downloads, verifies and swaps the exe. Your settings are kept.
+Tecnica checks for updates in Settings → Fix a problem or get help. **Install and restart** downloads, verifies and swaps the exe. Your settings are kept.
 </details>
 
 <details>
